@@ -1,4 +1,14 @@
-# Lumen: YouTube to MP3
+# Lumen · Sing along
+
+**Turn a recording into a karaoke player on Windows.** Separate the vocals, play the instrumental and follow a bouncing ball from word to word. The next line appears underneath so you can see what comes next.
+
+[Quick start](#getting-started) · [Create a karaoke track](#sing-along) · [How it works](#how-it-works) · [Original project](https://github.com/rbertinc/youtube-to-mp3)
+
+![Silent demo of the ball landing on each word as the lyrics advance](docs/screenshots/sing-along.gif)
+
+**My contribution** · I added [local word recognition](karaoke.py) and a [browser player](ui/karaoke.html) to [rbertinc’s Lumen](https://github.com/rbertinc/youtube-to-mp3). The player reads the audio clock, so seeking moves the ball and lyrics together. After generation, the HTML page and instrumental work offline.
+
+## Converter and stem separation
 
 A small Windows desktop app that turns YouTube videos and playlists into MP3, WAV or MP4 files. It can also split any song into separate stems (vocals, drums, bass, other) or a karaoke pair (vocals and instrumental) with [Demucs](https://github.com/facebookresearch/demucs). Splitting runs on your NVIDIA GPU when there is one.
 
@@ -38,7 +48,7 @@ A small Windows desktop app that turns YouTube videos and playlists into MP3, WA
 ## Getting started
 
 ```powershell
-git clone https://github.com/rbertinc/youtube-to-mp3.git
+git clone --branch vagif/karaoke https://github.com/VagifIsma/youtube-to-mp3.git
 cd youtube-to-mp3
 .\run.bat
 ```
