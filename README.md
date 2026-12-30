@@ -2,6 +2,18 @@
 
 A small Windows desktop app that turns YouTube videos and playlists into MP3, WAV or MP4 files. It can also split any song into separate stems (vocals, drums, bass, other) or a karaoke pair (vocals and instrumental) with [Demucs](https://github.com/facebookresearch/demucs). Splitting runs on your NVIDIA GPU when there is one.
 
+![Lumen converting a YouTube video to MP3](docs/screenshots/main.png)
+
+## Screenshots
+
+| Split into stems on the GPU | Karaoke from a local file |
+| --- | --- |
+| ![Splitting a YouTube video into vocals, drums, bass and other stems](docs/screenshots/stems.png) | ![Splitting a local MP3 into vocals and instrumental](docs/screenshots/karaoke.png) |
+
+| Whole playlists |
+| --- |
+| ![Converting a 24-video playlist to MP3](docs/screenshots/playlist.png) |
+
 ## Features
 
 - **YouTube to MP3, WAV or MP4.** Paste a video or playlist link, pick a format and quality, and convert.
