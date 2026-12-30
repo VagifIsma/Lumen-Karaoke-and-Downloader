@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+  <link rel="icon" href="data:," />
+  <title>Lumen Party</title>
+  <style>
+    body {
+      margin: 8vh auto;
+      width: min(88%, 460px);
+      font: 17px system-ui;
+      color: white;
+      background: linear-gradient(150deg, #103338, #080d20 75%) fixed;
+    }
+    input,
+    button,
+    select {
+      box-sizing: border-box;
+      width: 100%;
+      padding: 14px;
+      margin: 6px 0;
+      border-radius: 15px;
+      border: 1px solid #ffffff38;
+      background: #14243a;
+      color: white;
+      font: inherit;
+    }
+    button {
+      background: #85fad7;
+      color: #072525;
+      font-weight: bold;
+    }
+    small {
+      color: #c8d7ea;
+    }
+    button:disabled {
+      opacity: 0.55;
+    }
+  </style>
+  <small>LUMEN / PARTY</small>
+  <h1>Take the mic</h1>
+  <input id="name" placeholder="Your name" maxlength="18" /><select id="color">
+    <option>Mint</option>
+    <option>Rose</option>
+    <option>Blue</option>
+    <option>Gold</option>
+    <option>Violet</option>
+    <option>Lime</option>
+  </select>
+  <button id="join" disabled>Join room</button>
+  <div id="tools" hidden>
+    <p id="slot"></p>
+    <small>Live audio goes to the host for scoring and may be recorded. Keep this screen open.</small>
+    <button id="mic">Start mic</button>
+    <h3>Request a song</h3>
+    <select id="songs"></select
+    ><button id="add">Add to queue</button>
+  </div>
+  <p id="note" role="status"></p>
+  <script>
+    const $ = (s) => document.querySelector(s);
+    const ws = new WebSocket(location.href.replace(/^http/, "ws") + "voice");
+    let ctx, stream;
+    ws.onmessage = (e) => {
+      const d = JSON.parse(e.data);
+      if (d.songs) {
+        $("#join").disabled = false;
+        $("#color").selectedIndex = d.slot;
+        $("#slot").textContent = "Microphone " + (d.slot + 1);
+        for (const [id, title] of Object.entries(d.songs)) $("#songs").add(new Option(title, id));
+      }
+      if (d.joined) {
+        $("#tools").hidden = false;
+        $("#join").textContent = "Update profile";
+        if (!navigator.mediaDevices?.getUserMedia) {
+          $("#mic").disabled = true;
+          $("#mic").textContent = "Mic requires trusted HTTPS";
+        }
+      }
+      if (d.queued) $("#note").textContent = "Added to queue";
+    };
+    $("#join").onclick = () =>
+      ws.send(JSON.stringify({ name: $("#name").value.trim(), color: $("#color").selectedIndex }));
+    $("#add").onclick = () => ws.send(JSON.stringify({ add: $("#songs").value }));
+    function stop() {
+      stream?.getTracks().forEach((t) => t.stop());
+      stream = null;
+      ctx?.close();
+      ctx = null;
+      $("#mic").textContent = "Start mic";
+    }
+    $("#mic").onclick = async () => {
+      if (ctx) {
+        stop();
+        return;
+      }
+      try {
+        ctx = new AudioContext({ sampleRate: 16000 });
+        await ctx.resume();
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        if (!ctx) {
+          stop();
+          return;
+        }
+        const src = ctx.createMediaStreamSource(stream);
+        const processor = ctx.createScriptProcessor(1024, 1, 1);
+        processor.onaudioprocess = (e) => {
+          const samples = e.inputBuffer.getChannelData(0);
+          if (ws.readyState === 1 && ws.bufferedAmount < 8192)
+            ws.send(Int16Array.from(samples, (x) => Math.max(-1, Math.min(1, x)) * 32767));
+        };
+        src.connect(processor);
+        processor.connect(ctx.destination);
+        $("#mic").textContent = "● Live · Stop mic";
+      } catch (e) {
+        stop();
+        $("#note").textContent = e.message;
+      }
+    };
+    ws.onclose = () => {
+      stop();
+      $("#tools").hidden = true;
+      $("#join").disabled = true;
+      $("#note").textContent = "Disconnected. Scan the current QR to reconnect.";
+    };
+    window.onpagehide = () => {
+      stop();
+      ws.close();
+    };
+  </script>
+</html>

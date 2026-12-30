@@ -61,15 +61,24 @@ def transcribe(vocals):
             else:
                 words.append([start, end, text])
     mark_fades(samples, words)
-    return words
+    from analysis_audio import profiles
+    backing = Path(vocals).with_name("instrumental" + Path(vocals).suffix)
+    return words, profiles(samples, decode_audio(str(backing), sampling_rate=16000))
 
 
-def write_player(folder, fmt, words):
+def render_player(folder, fmt, words, features=None):
     template = Path(__file__).with_name("ui").joinpath("karaoke.html").read_text(encoding="utf8")
     title = folder.name.removesuffix(" (karaoke)")
-    page = (template.replace("instrumental.mp3", f"instrumental.{fmt}")
+    template = template.replace("/*studio*/", Path(__file__).with_name("ui").joinpath("studio.js").read_text(encoding="utf8"))
+    return (template.replace("vocals.mp3", f"vocals.{fmt}")
+            .replace("/*features*/{}", json.dumps(features or {}).replace("<", r"\u003c"))
+            .replace("instrumental.mp3", f"instrumental.{fmt}")
             .replace("<!--song-->", html.escape(title))
             .replace("/*words*/[]", json.dumps(words).replace("<", r"\u003c")))
+
+
+def write_player(folder, fmt, words, features=None):
+    page = render_player(folder, fmt, words, features)
     target = folder / f"Sing along ({fmt}).html"
     with tempfile.NamedTemporaryFile(dir=folder, delete=False) as tmp:
         path = Path(tmp.name)
@@ -111,10 +120,10 @@ class Karaoke:
                 if not detail:
                     raise ValueError("Cancelled.")
                 raise ValueError("Check the model download and run.bat setup. " + detail[-1][:250])
-            words = json.loads(output)
+            words, features = json.loads(output)
             if not words:
                 raise ValueError("No words detected. Try a recording with clearer vocals.")
-            return write_player(folder, fmt, words)
+            return write_player(folder, fmt, words, features)
         finally:
             with self.lock:
                 self.worker = None

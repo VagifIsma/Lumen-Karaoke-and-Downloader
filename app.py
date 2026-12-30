@@ -35,6 +35,8 @@ class Api:
     def __init__(self) -> None:
         self.converter = Converter()
         self._karaoke = Karaoke()
+        self._studio = None
+        self._studio_lock = threading.Lock()
         self.folder = default_download_dir()
         self._window: Optional[Any] = None
 
@@ -94,12 +96,37 @@ class Api:
     def get_progress(self) -> dict:
         return self.converter.get_progress()
 
+    def _open_studio(self, folder):
+        from studio import Studio
+        with self._studio_lock:
+            if self._studio is None:
+                self._studio = Studio()
+            return self._studio.open(folder)
+
+    def library(self):
+        try:
+            if self._open_studio(self.folder):
+                return {"ok": True}
+            return {"ok": False, "error": "No players yet. Choose the folder containing your karaoke folders or create a song with Sing along."}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def _shutdown(self):
+        self.stop_lyrics()
+        if self._studio:
+            self._studio.close()
+
     def sing_along(self) -> dict:
         result = self.converter.get_progress()
         if result["status"] != "done" or not result.get("karaoke_format"):
             return {"ok": False, "error": "Finish a karaoke split first."}
         try:
             page = self._karaoke.build(Path(result["output_dir"]), result["karaoke_format"])
+            try:
+                if self._open_studio(page):
+                    return {"ok": True}
+            except Exception:
+                pass
             if not webbrowser.open(page.as_uri()):
                 return {"ok": False, "error": "Open the saved Sing along page in the output folder."}
             return {"ok": True}
@@ -157,14 +184,14 @@ def main() -> None:
         easy_drag=False,
         shadow=True,
         text_select=True,
-        background_color="#F5F4F0",
+        background_color="#09121F",
     )
     api.set_window(window)
 
     def on_shown() -> None:
         threading.Timer(0.4, hide_console).start()
 
-    window.events.closed += api.stop_lyrics
+    window.events.closed += api._shutdown
     window.events.shown += on_shown
     webview.start()
 

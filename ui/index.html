@@ -10,15 +10,16 @@
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg: #f5f4f0;
-      --bg-2: #efece6;
-      --surface: #fffcf8;
-      --ink: #1c1917;
-      --muted: #6f6a64;
-      --line: #e7e2d9;
-      --accent: #0f766e;
-      --accent-2: #0b5f59;
-      --accent-soft: #e7f4f2;
+      color-scheme: dark;
+      --bg: #09121f;
+      --bg-2: #233147;
+      --surface: #101f31;
+      --ink: #f4fbff;
+      --muted: #b8c8dd;
+      --line: #344660;
+      --accent: #79efce;
+      --accent-2: #9affdc;
+      --accent-soft: #203b43;
       --warn: #b45309;
       --danger: #b42318;
       --shadow: 0 18px 40px rgba(28, 25, 23, 0.08);
@@ -43,8 +44,8 @@
       display: flex;
       flex-direction: column;
       background:
-        radial-gradient(900px 420px at 10% -10%, rgba(15, 118, 110, 0.09), transparent 55%),
-        radial-gradient(700px 360px at 110% 0%, rgba(180, 83, 9, 0.07), transparent 50%),
+        radial-gradient(900px 420px at 10% -10%, rgba(24, 179, 152, 0.21), transparent 55%),
+        radial-gradient(700px 360px at 110% 0%, rgba(100, 75, 238, 0.20), transparent 50%),
         var(--bg);
     }
 
@@ -121,7 +122,7 @@
 
     .card {
       background: var(--surface);
-      border: 1px solid rgba(255,255,255,0.7);
+      border: 1px solid rgba(160,210,255,0.16);
       border-radius: var(--radius);
       box-shadow: var(--shadow);
       padding: 22px;
@@ -134,7 +135,7 @@
       min-height: 88px;
       border: 1.5px dashed var(--line);
       border-radius: 14px;
-      background: #f8f5f0;
+      background: #0b1626;
       color: var(--muted);
       display: flex;
       flex-direction: column;
@@ -153,7 +154,7 @@
       margin-top: 12px;
       padding: 12px 14px;
       border-radius: 14px;
-      background: linear-gradient(180deg, #fbf8f3, #f4f0ea);
+      background: linear-gradient(180deg, #17283f, #142239);
       border: 1px solid var(--line);
     }
     .file-chosen.show { display: flex; }
@@ -180,7 +181,7 @@
       display: flex;
       align-items: center;
       gap: 10px;
-      background: #f8f5f0;
+      background: #0b1626;
       border: 1px solid var(--line);
       border-radius: 14px;
       padding: 0 14px;
@@ -225,7 +226,7 @@
       margin-top: 18px;
       padding: 14px;
       border-radius: 16px;
-      background: linear-gradient(180deg, #fbf8f3, #f4f0ea);
+      background: linear-gradient(180deg, #17283f, #142239);
       border: 1px solid var(--line);
     }
     .media.show { display: flex; }
@@ -284,7 +285,7 @@
     }
     .pills {
       display: flex;
-      background: #f3efe8;
+      background: #0a1422;
       padding: 4px;
       border-radius: 12px;
       gap: 4px;
@@ -308,7 +309,7 @@
       height: 46px;
       border-radius: 12px;
       border: 1px solid var(--line);
-      background: #f8f5f0;
+      background: #0b1626;
       padding: 0 12px;
       font-size: 14px;
       color: var(--ink);
@@ -321,7 +322,7 @@
       width: 46px;
       border: 1px solid var(--line);
       border-radius: 12px;
-      background: #f8f5f0;
+      background: #0b1626;
       color: var(--ink);
       display: grid;
       place-items: center;
@@ -357,7 +358,7 @@
     }
     .bar {
       height: 8px;
-      background: #efece6;
+      background: #233147;
       border-radius: 99px;
       overflow: hidden;
     }
@@ -365,7 +366,7 @@
       display: block;
       height: 100%;
       width: 0%;
-      background: linear-gradient(90deg, #0f766e, #2a9d8f);
+      background: linear-gradient(90deg, #79efce, #2a9d8f);
       border-radius: 99px;
       transition: width 0.2s ease;
     }
@@ -407,6 +408,18 @@
 
     .spin { animation: spin 0.8s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
+    .hero {align-items:center}
+    .hero h1 {font:700 42px Outfit,"Segoe UI",sans-serif}
+    .eyebrow {color:var(--accent)}
+    .pills button.active {background:#24445a;color:#abffe8;box-shadow:inset 0 0 0 1px #4b7d83}
+    .url-wrap:focus-within,.dropzone:hover,.win-btn:hover {background:#193049}
+    .go:not(.cancel),.fetch-btn {color:#081e25;background:linear-gradient(115deg,#7af4c9,#86c9ff)}
+    .go:hover,.fetch-btn:hover {filter:brightness(1.1)}
+    .go:disabled {opacity:.45}
+    .foot {color:#a0b2c8}
+    #library {background:#142d3c;color:#9affdc;padding:14px 22px;border:1px solid #416679;border-radius:24px;font-size:16px;font-weight:600}
+    #library:hover {background:#1a4050}
+    [hidden]{display:none!important}
   </style>
 </head>
 <body>
@@ -432,7 +445,8 @@
           <div class="eyebrow" id="eyebrow">Preparing tools…</div>
           <h1>Lumen</h1>
         </div>
-        <div class="mark" aria-hidden="true">
+        <button id="library">♫ Karaoke library</button>
+        <div class="mark hidden" aria-hidden="true">
           <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
             <path d="M12 3v4M8 5.5l2 3.5M16 5.5l-2 3.5M7 14a5 5 0 0 0 10 0c0-3.5-2.2-5.5-5-8-2.8 2.5-5 4.5-5 8Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
@@ -449,7 +463,7 @@
           <div class="url-row">
             <div class="url-wrap">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-                <path d="M10 14a5 5 0 0 1 0-7l1.5-1.5a5 5 0 0 1 7 7L17 14M14 10a5 5 0 0 1 0 7L12.5 18.5a5 5 0 1 1-7-7L7 10" stroke="#6f6a64" stroke-width="1.7" stroke-linecap="round"/>
+                <path d="M10 14a5 5 0 0 1 0-7l1.5-1.5a5 5 0 0 1 7 7L17 14M14 10a5 5 0 0 1 0 7L12.5 18.5a5 5 0 1 1-7-7L7 10" stroke="#b8c8dd" stroke-width="1.7" stroke-linecap="round"/>
               </svg>
               <input id="url" type="text" spellcheck="false" placeholder="Paste a YouTube video or playlist URL" />
               <button class="ghost" id="clearBtn" title="Clear" hidden>
@@ -840,6 +854,10 @@
     $("minBtn").addEventListener("click", () => window.pywebview.api.minimize());
     $("closeBtn").addEventListener("click", () => window.pywebview.api.close());
 
+    $("library").onclick = async () => {
+      const result = await window.pywebview.api.library();
+      if (!result.ok) showBanner("err", result.error, false);
+    };
     $("sing").onclick = async () => {
       const controls = document.querySelectorAll("main button:not(:disabled), main input:not(:disabled), main select:not(:disabled)");
       controls.forEach(el => el.disabled = true);
@@ -926,7 +944,7 @@
         showBanner("err", ready.error || "Could not start converter tools.", false);
         return;
       }
-      $("eyebrow").textContent = "YouTube converter";
+      $("eyebrow").textContent = "Media & karaoke studio";
       goBtn.disabled = false;
       state.folder = ready.folder;
       state.stemsOk = Boolean(ready.stems_ok);

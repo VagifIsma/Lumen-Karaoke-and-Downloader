@@ -76,6 +76,8 @@ if errorlevel 1 (
 )
 
 :launch
+".venv\Scripts\python.exe" -c "import aiohttp, qrcode, PIL" 2>nul
+if errorlevel 1 ".venv\Scripts\python.exe" -m pip install "aiohttp>=3.11,<4" "qrcode[pil]>=8,<9"
 if not exist ".no_stems" (
   ".venv\Scripts\python.exe" -c "import sys; sys.version_info >= (3,13) and sys.exit(0); from importlib.metadata import version; sys.exit(version('av') != '16.1.0' or version('faster-whisper') != '1.2.1')" 2>nul
   if errorlevel 1 (

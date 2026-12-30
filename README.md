@@ -2,7 +2,7 @@
 
 **Turn a recording into a karaoke player on Windows.** Separate the vocals, play the instrumental and follow a bouncing ball from word to word. See the next two lines and who sings them before they scroll into place.
 
-[Quick start](#getting-started) · [Create a karaoke track](#sing-along) · [How it works](#how-it-works) · [Original project](https://github.com/rbertinc/youtube-to-mp3)
+[Quick start](#getting-started) · [Create a karaoke track](#sing-along) · [Record](#record-and-save) · [Play](#play-a-round) · [Party](#party-on-wi-fi) · [How it works](#how-it-works) · [Original project](https://github.com/rbertinc/youtube-to-mp3)
 
 ![Silent demo of the ball landing on each word as the lyrics advance](docs/screenshots/sing-along.gif)
 
@@ -12,9 +12,9 @@
 
 A small Windows desktop app that turns YouTube videos and playlists into MP3, WAV or MP4 files. It can also split any song into separate stems (vocals, drums, bass, other) or a karaoke pair (vocals and instrumental) with [Demucs](https://github.com/facebookresearch/demucs). Splitting runs on your NVIDIA GPU when there is one.
 
-![Lumen converting a YouTube video to MP3](docs/screenshots/main.png)
+![Karaoke library and local audio controls](docs/screenshots/studio.png)
 
-## Screenshots
+## Original converter screenshots
 
 | Split into stems on the GPU | Karaoke from a local file |
 | --- | --- |
@@ -77,6 +77,41 @@ Pick Aurora, Starlight or Still. **Photo or video** loads a local image or a bro
 
 Regenerate older players with **Sing along** to get the new controls.
 
+### Record and save
+
+Keep Lumen open and use the player opened by **Sing along** or **Karaoke library**. Wear headphones, turn up **Guide vocals** to rehearse and lower it to sing alone. Select **Record**, choose your microphone and grant browser access. Tell everyone before recording. Pause the song to pause recording. Stop recording or let the song finish.
+
+| Record in the player | Review a take |
+| --- | --- |
+| ![Recording a sample with a virtual mic](docs/screenshots/recording.png) | ![Listen to the mix and voices, then download either version](docs/screenshots/takes.png) |
+
+**Takes** keeps two versions in memory. **Voices** contains the active microphones. **Mix** adds the instrumental at playback volume. The guide vocal stays out of the mix. Listen, then use **Save MP3** for a local 192 kbps conversion or download the original browser recording, usually WebM in Edge. Save before switching songs or closing the tab. The original download also works for takes over the 128 MB conversion limit.
+
+### Play a round
+
+Choose **Parts** first. **Group voices** estimates which lines sound alike from their vocal spectra and pitch. Different registers, backing vocals or overlapping singers can confuse the grouping. Review the proposed handoffs and shared lines.
+
+Start **Pitch challenge** to play from the beginning. The player compares microphone pitch with the isolated voice at roughly ten samples per second, allowing octave changes. Within half a semitone earns Perfect, within one earns Great, within two earns Good. Larger differences or silence on a scored note count as a Miss. A streak increases the points multiplier every 15 hits up to 4×. The results rank singers by average accuracy, using points to break ties. This is a practice game. Noise and device latency affect the result.
+
+The computer mic scores whoever is assigned to the current part. Everyone receives the same reading on shared passages when using one mic. Use phone mode for separate readings. **Record** also works during a round. Upcoming singers get a three-second cue and the light meter responds to the backing track and successful notes. Choose **Still** to disable the lights.
+
+### Library, queue and video
+
+**Karaoke library** indexes generated folders under the current save location. The index in `%LOCALAPPDATA%\Lumen\songs.json` stores paths. Keep the song files in place. Choose **Library** in the player to browse, add requests and advance the queue. **Export MP4** renders a 720p H.264 video with the instrumental, waveform, timed lyric highlighting, singer colors and next line. It uses its own layout and excludes microphone takes and custom backgrounds. Look for `Sing along.mp4` beside the player.
+
+The standalone HTML supports offline lyrics, the guide track with the matching vocals file, and microphone-only recording in browsers that grant access. The library, mixed recording, MP3 conversion, party room and MP4 render require the local app. Regenerate older songs for reference pitch and voice grouping.
+
+### Party on Wi-Fi
+
+1. On the computer, open **Party → Start room** on a trusted private network. Keep Lumen and the player open. The QR grants access to the song titles and request queue for this room. Keep it within the group.
+2. Up to six guests scan the QR, enter names, choose colors and request songs. Use **Use joined singers** on the computer before editing parts. This rebuilds the assignments.
+3. For individual live microphones, the phone browser needs trusted HTTPS. Without it the room runs in queue mode and the computer mic still works. Supply a trusted TLS certificate chain and its matching key as `cert.pem` and `key.pem` in `%LOCALAPPDATA%\Lumen`. Set `LUMEN_TLS_HOST` before launch to a certificate hostname resolving to the computer on the phones. Set `LUMEN_LAN_IP` to select a private IPv4 interface if needed. Keep the key private.
+4. With HTTPS, tap **Start mic** on each phone, allow audio capture and keep the page visible. Select **Phone mics** in the challenge. The room sends live audio to connected Lumen host players, where it can be scored and recorded. Stop the mics and use **Stop room** when finished.
+
+### Verification
+
+Run `python -m unittest -v` inside the configured environment. For the optional browser check install Playwright there and run `python check_player.py` with Edge installed. It uses temporary files, test tones, virtual microphones and a second loopback browser page. It does not test a physical phone, router, or real vocal performance.
+
 ## How it works
 
 | File | What it does |
@@ -86,7 +121,12 @@ Regenerate older players with **Sing along** to get the new controls.
 | `stems.py` | Runs Demucs to split audio into stems |
 | `karaoke.py` | Recognizes word timings with faster-whisper and writes a local player |
 | `ui/karaoke.html` | Plays the instrumental and animates lyrics from the audio clock |
-| `ui/index.html` | The interface |
+| `ui/index.html` | The converter and library entry point |
+| `analysis_audio.py` | Estimates reference pitch, timbre and energy |
+| `studio.py` | Hosts the local player, library, MP3 conversion and optional party room |
+| `ui/studio.js` | Handles scoring, microphone mixing, recording and visuals |
+| `ui/phone.html` | Lets guests join, request tracks and send live audio |
+| `video_export.py` | Renders timed karaoke videos with FFmpeg |
 | `run.bat` | Picks a supported Python, sets up the environment, installs packages, and starts the app |
 
 FFmpeg comes from [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg), so you don't need to install it yourself.

@@ -2,6 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
 <title>Lumen · Sing along</title>
 <style>
 *{box-sizing:border-box}
@@ -58,35 +59,72 @@ small{color:#bbccdf}
 #done{background:#9affdc;color:#08201c;font-weight:700}
 @media(max-width:700px){header{justify-content:center}button,select,label.pick{padding:7px 10px;font-size:14px}}
 @media(prefers-reduced-motion:reduce){#scene::before{animation:none}.row{transition:opacity .15s}}
+body{padding:2vh 3vw}
+button,input,select{font-size:14px}
+#mix{display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap}
+#mix input{width:110px;vertical-align:middle;padding:0;accent-color:#87ffdb}
+#mix label{font-size:14px;color:#ccdfed}
+#mix button:first-child,#libraryBtn{background:#9affdc;color:#071627;font-weight:700}
+#record{color:#ff99b1}
+#record.live{background:#b41949;color:white}
+#meter{position:fixed;inset:auto 0 0;width:100%;height:38vh;mask-image:linear-gradient(transparent,#000 80%);z-index:-1;pointer-events:none}
+#hud{display:flex;flex-wrap:wrap;justify-content:center;gap:14px;align-items:center;font-weight:700;min-height:24px}
+#hud span{font-variant-numeric:tabular-nums}
+#gameNote{color:#ffdb87}
+#panel{padding:20px}
+#panel header{margin-bottom:14px}
+#panel p{line-height:1.55;overflow-wrap:anywhere}
+#panel img{display:block;margin:12px auto;max-width:210px;width:80%}
+#panel a{display:inline-block;padding:10px 16px;background:#9affdc;color:#091823;border-radius:20px;text-decoration:none}
+#panel audio{max-width:100%}
+#panel button{margin:4px}
+#panel .group{padding:10px 0}
+#panel h3{margin:18px 0 6px}
+#notice{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);background:#193448;padding:12px 24px;border-radius:15px;z-index:5}
+#notice:empty,[hidden]{display:none!important}
+h1{font-size:clamp(18px,2.5vw,30px);margin:6px}
+@media(max-height:740px){main{min-height:255px;--step:clamp(72px,12vh,100px)}.phrase{font-size:min(5vw,6vh)}audio{margin:3px auto}button,select{padding:6px 10px}}
 </style>
 <div id="scene"><video muted playsinline loop hidden></video><img alt="" hidden></div>
+<canvas id="meter"></canvas>
 <header>
 <strong>LUMEN / SING ALONG</strong>
 <nav>
 <select id="theme" aria-label="Background"><option value="custom" disabled hidden>Custom</option><option value="aurora" selected>Aurora</option><option value="night">Starlight</option><option value="still">Still</option></select>
 <button id="pick">Photo or video</button><input hidden id="file" type="file" accept="image/*,video/*">
 <button id="parts">Solo</button>
+<button id="party">Party</button><button id="libraryBtn">Library</button>
 </nav>
 </header>
 <h1><!--song--></h1>
+<div id="hud"><span id="gameNote"></span><span id="points"></span></div>
 <main><div id="ball" hidden></div></main>
 <footer>
 <div id="status">Press play to begin</div>
 <audio controls preload="metadata" src="instrumental.mp3"></audio>
-<nav><button id="earlier">Lyrics earlier</button><output>0.0 s</output>
-<button id="later">Lyrics later</button><button id="full">Full screen</button></nav>
+<div id="mix">
+<button id="battle">Pitch challenge</button>
+<button id="record">● Record</button><button id="takes">Takes · 0</button>
+<label>Guide vocals <input type="range" min="0" max="100" value="0" id="guide"></label>
+<button id="export">Export MP4</button>
+<button id="earlier">Lyrics earlier</button><output>0.0 s</output>
+<button id="later">Lyrics later</button><button id="full">Full screen</button></div>
 </footer>
 <dialog>
 <section>
 <header><b>Vocal parts</b><select id="count" aria-label="Singers"></select>
-<button id="auto">Auto arrange</button><button id="done">Done</button></header>
+<button id="voices">Group voices</button><button id="auto">Auto arrange</button><button id="done">Done</button></header>
 <div id="people"></div>
 <small id="hint">Changing mode or Auto arrange resets parts. Pick a singer or Together. Split a section at any line or join it to the previous one.</small>
 </section>
 <div id="editor"></div>
 </dialog>
+<dialog id="panel"><header><b id="heading"></b><button id="dismiss">Close</button></header><div id="content"></div></dialog>
+<div id="notice" role="status"></div>
+<audio id="vocal" hidden preload="metadata" src="vocals.mp3"></audio>
 <script>
 const words = /*words*/[];
+const features = /*features*/{};
 const $ = selector => document.querySelector(selector);
 const audio = $("audio"), stage = $("main"), ball = $("#ball");
 const lines = [];
@@ -101,18 +139,19 @@ for (const [start,end,text,fade] of words) {
   row.push({start,end,text,fade});
   row.size += text.length + 1;
 }
-const colors = ["#78f1dd","#ff99c3","#a9bbff","#ffe589","#dba6ff","#c2f78c"];
+const palette = ["#78f1dd","#ff99c3","#a9bbff","#ffe589","#dba6ff","#c2f78c"];
+const colors = palette.slice();
 const modes = ["Solo","Duet","Trio","4 singers","5 singers","6 singers"];
 const lyric = i => lines[i].map(w=>w.text).join(" ");
 const start = i => lines[i][0].start;
 const gap = i => start(i)-lines[i-1].at(-1).end;
 const label = role => role === -1 ? "Together" : names[role];
 const tint = role => colors[role] || "#fff";
-const storageKey = "lumen.parts.1:"+location.pathname+":"+words.length+":"+words.at(-1)[1];
+const storageKey = "lumen.parts.1:"+location.pathname.split("/").slice(-2).join("/")+":"+words.length+":"+words.at(-1)[1];
 let names = colors.map((_,i)=>"Singer "+(i+1)), count = 1;
 let sections = [{at:0,role:0}];
 function save(){
-  try { localStorage.setItem(storageKey,JSON.stringify({names,count,sections})); }
+  try { localStorage.setItem(storageKey,JSON.stringify({names,count,sections,colors})); }
   catch { $("#hint").textContent = "Browser storage unavailable. Changes apply to this session."; }
 }
 try {
@@ -122,6 +161,7 @@ try {
       data.sections?.[0]?.at===0 && data.sections.every((s,i,a)=>Number.isInteger(s.at) &&
       s.at<lines.length && (!i || s.at>a[i-1].at) && Number.isInteger(s.role) && s.role>=-1 && s.role<data.count)) {
     ({names,count,sections}=data);
+    if(Array.isArray(data.colors) && data.colors.length===6 && data.colors.every(c=>palette.includes(c))) colors.splice(0,6,...data.colors);
   }
 } catch {}
 // Use recurring phrases as chorus candidates. Prefer breath gaps for solo handoffs.
@@ -164,6 +204,7 @@ function edit(){
     field.maxLength=18;
     field.setAttribute("aria-label","Singer "+(i+1));
     field.style.color=colors[i];
+    field.title="Singer "+(i+1);
     field.oninput=()=>{
       names[i]=field.value.trim() || "Singer "+(i+1);
       editor.querySelectorAll("select").forEach(s=>s.options[i].text=names[i]);
@@ -275,6 +316,7 @@ function applyParts(){
   rows.forEach(({node,role},i)=>{
     if(sections[k+1]?.at===i) k++;
     const who=sections[k].role;
+    rows[i].who=who;
     node.style.setProperty("--tint",tint(who));
     role.textContent=count>1 ? label(who) : "";
   });
@@ -341,5 +383,6 @@ window.addEventListener("resize",()=>{fit();draw()});
 applyParts();
 fit();
 draw();
+/*studio*/
 </script>
 </html>
