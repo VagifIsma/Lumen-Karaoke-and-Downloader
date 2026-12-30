@@ -600,7 +600,7 @@ async function party() {
       element(
         "p",
         content,
-        "Share song titles and accept requests on your private Wi-Fi. Anyone with the QR can join until you stop the room. Live phone mics need trusted HTTPS.",
+        "Local room · Song requests on your Wi-Fi. Use the computer microphone unless you supply a trusted certificate.",
       );
       button(content, "Start room", async () => {
         try {
@@ -610,25 +610,58 @@ async function party() {
           element("p", content, e.message);
         }
       });
+      element(
+        "p",
+        content,
+        "Phone mics · Create a temporary HTTPS link with Cloudflare Quick Tunnel. Anyone with this QR can see song titles and join. Guest names, requests and live mic audio pass through Cloudflare. Stop the room to disconnect.",
+      );
+      const online = button(content, "Enable phone mics online", async () => {
+        content.querySelectorAll("button").forEach((b) => (b.disabled = true));
+        online.textContent = "Connecting… First use downloads cloudflared";
+        try {
+          await control("online");
+          await party();
+        } catch (e) {
+          content.querySelectorAll("button").forEach((b) => (b.disabled = false));
+          online.textContent = "Retry phone link";
+          element("p", content, e.message);
+        }
+      });
       return;
     }
     connect();
     element(
       "small",
       content,
-      state.room.url.startsWith("https:")
-        ? "Join on the same Wi-Fi. Start each mic on its phone."
-        : "Queue mode · Phone mics require a trusted HTTPS certificate. Use the computer mic for this room.",
+      state.room.online
+        ? "Temporary internet link · Keep this QR private. Start the mic on each phone."
+        : state.room.url.startsWith("https:")
+          ? "Join on the same Wi-Fi. Start each mic on its phone."
+          : "Queue mode · Phone mics require a trusted HTTPS certificate. Use the computer mic for this room.",
     );
     const qr = element("img", content);
     qr.alt = "Scan to join";
     qr.src = "data:image/png;base64," + state.room.qr;
-    element("small", content, state.room.url);
+    const linkText = element("p", content);
+    function updateLink(room) {
+      qr.hidden = !room.ready;
+      linkText.textContent = room.failed
+        ? "Link unavailable. Stop this room and retry or start a local room."
+        : room.ready
+          ? room.url
+          : "Waiting for the HTTPS address to become reachable. This can take several minutes. Keep the room open.";
+    }
+    updateLink(state.room);
     const guests = element("p", content);
     const refresh = async () => {
       if (!panel.open || !qr.isConnected) return;
       try {
         const snapshot = await control("list");
+        if (!snapshot.room) {
+          panel.close();
+          return;
+        }
+        updateLink(snapshot.room);
         guests.textContent =
           snapshot.guests.map((g) => g.name + " · Mic " + (g.slot + 1)).join(" / ") +
           " · " +

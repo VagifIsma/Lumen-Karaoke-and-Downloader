@@ -1,5 +1,9 @@
 # Lumen · Sing along
 
+[**Download Lumen for Windows x64**](https://github.com/VagifIsma/youtube-to-mp3/releases/latest/download/Lumen-Setup.exe) · [Release notes and SHA-256](https://github.com/VagifIsma/youtube-to-mp3/releases/latest)
+
+Open **Lumen-Setup.exe**, click **Install**, then **Launch**. A per-user shortcut opens Lumen later. No manual Python setup is needed. The installer is unsigned. It needs internet access, Windows 10/11 x64, WebView2, .NET Framework 4.8 and approximately 3 GB of available space. It includes uv and downloads an isolated Python 3.12 and pinned CPU dependencies. The first song downloads the models. For NVIDIA acceleration use the source setup below.
+
 **Turn a recording into a karaoke player on Windows.** Separate the vocals, play the instrumental and follow a bouncing ball from word to word. See the next two lines and who sings them before they scroll into place.
 
 [Quick start](#getting-started) · [Create a karaoke track](#sing-along) · [Record](#record-and-save) · [Play](#play-a-round) · [Party](#party-on-wi-fi) · [How it works](#how-it-works) · [Original project](https://github.com/rbertinc/youtube-to-mp3)
@@ -46,6 +50,8 @@ A small Windows desktop app that turns YouTube videos and playlists into MP3, WA
 > Stem splitting needs Python 3.10 to 3.12, because PyTorch 2.2 has no builds for newer versions. With a newer Python only, the app still runs, but without stems.
 
 ## Getting started
+
+For the source version, install Python 3.12 and run these commands.
 
 ```powershell
 git clone --branch vagif/karaoke https://github.com/VagifIsma/youtube-to-mp3.git
@@ -101,6 +107,14 @@ The computer mic scores whoever is assigned to the current part. Everyone receiv
 
 The standalone HTML supports offline lyrics, the guide track with the matching vocals file, and microphone-only recording in browsers that grant access. The library, mixed recording, MP3 conversion, party room and MP4 render require the local app. Regenerate older songs for reference pitch and voice grouping.
 
+### Phone microphones without certificate setup
+
+On the computer choose **Party → Enable phone mics online**. The first use downloads a checksum-verified copy of cloudflared. Lumen starts a temporary [Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) for the guest page and audio socket only. Wait for the QR. DNS can take several minutes. If the link fails, stop the room and use local mode instead.
+
+Ask guests to scan the QR, tap **Join room**, then **Start mic** and grant microphone access. Leave the phone page open. On the computer choose **Use joined singers**, then **Pitch challenge → Phone mics** or **Record → Phone mics only**. Headphones help reduce feedback.
+
+This optional preview uses the internet. Song titles, guest names, queue requests and live microphone audio pass through Cloudflare. Anyone with the URL can join until you stop the room. Share it only with the group. Tell everyone before recording. Choose **Stop room** when finished. Quick Tunnels are temporary and availability depends on Cloudflare.
+
 ### Party on Wi-Fi
 
 1. On the computer, open **Party → Start room** on a trusted private network. Keep Lumen and the player open. The QR grants access to the song titles and request queue for this room. Keep it within the group.
@@ -131,7 +145,14 @@ Run `python -m unittest -v` inside the configured environment. For the optional 
 
 FFmpeg comes from [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg), so you don't need to install it yourself.
 
+## Build the Windows installer
+
+From the repository root run `powershell -File packaging/build.ps1` with the .NET Framework C# compiler available. The output goes to `.venv/release/Lumen-Setup.exe`. Pass `--verify` to the installer to populate a private verification folder beside it and test dependencies without creating shortcuts or uninstall entries.
+
 ## Troubleshooting
+
+- **Setup stopped**. Check the network connection and `%LOCALAPPDATA%\Programs\LumenKaraoke\setup.log`. Reopen the installer to retry. Windows Installed Apps can remove Lumen. Save your songs outside the installation directory.
+
 
 - **"Stem splitting is not installed on this computer"**: the environment was built with a Python newer than 3.12. Install Python 3.12, delete the `.venv` folder and the `.no_stems` file if there is one, then run `run.bat` again.
 - **YouTube downloads stop working**: YouTube changes often. Update yt-dlp:

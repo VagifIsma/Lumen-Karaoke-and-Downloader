@@ -3,6 +3,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -67,6 +68,32 @@ class LibraryTest(unittest.TestCase):
         return asyncio.run_coroutine_threadsafe(
             self.studio.register(path), self.studio.loop
         ).result(5)
+
+    def test_guest_link_probe_and_close(self):
+        class TestLink:
+            proc = None
+            returncode = None
+            closed = False
+
+            async def open(self, root, port):
+                self.proc = self
+                return f"http://127.0.0.1:{port}"
+
+            async def close(self):
+                self.closed = True
+
+        async def run():
+            with patch("studio.PhoneLink", TestLink):
+                await self.studio.start_room(online=True)
+                link = self.studio.link
+                self.assertFalse(self.studio.room["ready"])
+                await asyncio.wait_for(self.studio.probe, 3)
+                self.assertTrue(self.studio.room["ready"])
+                await self.studio.stop_room()
+                self.assertTrue(link.closed)
+                self.assertIsNone(self.studio.room)
+
+        asyncio.run_coroutine_threadsafe(run(), self.studio.loop).result(6)
 
     def test_preferred_song_and_persistence(self):
         url = self.register(self.page)

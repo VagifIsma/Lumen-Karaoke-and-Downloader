@@ -19,6 +19,7 @@ import qrcode
 from aiohttp import WSMsgType, web
 
 from karaoke import render_player
+from phone_link import PhoneLink
 from video_export import export_video
 
 
@@ -47,6 +48,8 @@ class Studio:
         self.hosts = set()
         self.site = None
         self.room = None
+        self.probe = None
+        self.link = None
         self.key = secrets.token_urlsafe(24)
         self.ready = threading.Event()
         self.exporting = False
@@ -183,8 +186,8 @@ class Studio:
         data = await request.json()
         action = data.get("action")
         try:
-            if action == "party" and not self.site:
-                await self.start_room()
+            if action in ("party", "online") and not self.site:
+                await self.start_room(online=action == "online")
             elif action == "stop":
                 await self.stop_room()
             elif action == "add" and data["id"] in self.songs and len(self.queue) < 100:
@@ -259,10 +262,10 @@ class Studio:
             self.hosts.discard(ws)
         return ws
 
-    async def start_room(self):
-        ip = private_ip()
+    async def start_room(self, online=False):
+        ip = "127.0.0.1" if online else private_ip()
         context = None
-        if (self.root / "cert.pem").is_file():
+        if not online and (self.root / "cert.pem").is_file():
             context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             context.load_cert_chain(self.root / "cert.pem", self.root / "key.pem")
         token = secrets.token_urlsafe(20)
@@ -284,15 +287,54 @@ class Studio:
             self.origin = (
                 f"{'https' if context else 'http'}://{host}:{self.site.addresses[0][1]}"
             )
+            if online:
+                self.link = PhoneLink()
+                self.origin = await self.link.open(self.root, self.site.addresses[0][1])
             url = f"{self.origin}/{token}/"
             png = io.BytesIO()
             qrcode.make(url).save(png, format="PNG")
-            self.room = {"url": url, "qr": base64.b64encode(png.getvalue()).decode()}
+            self.room = {
+                "online": online,
+                "ready": not online,
+                "url": url,
+                "qr": base64.b64encode(png.getvalue()).decode(),
+            }
+            if online:
+                self.probe = asyncio.create_task(self.check_link())
         except Exception:
             await self.stop_room()
             raise
 
+    async def check_link(self):
+        from aiohttp import ClientError, ClientSession, ClientTimeout
+
+        async with ClientSession(timeout=ClientTimeout(total=8)) as client:
+            for _ in range(180):
+                if self.link.proc.returncode is not None:
+                    break
+                try:
+                    async with client.get(
+                        self.room["url"], allow_redirects=False
+                    ) as response:
+                        if (
+                            response.status == 200
+                            and "Lumen Party" in await response.text()
+                        ):
+                            self.room["ready"] = True
+                            return
+                except (ClientError, asyncio.TimeoutError, OSError):
+                    pass
+                await asyncio.sleep(5)
+        self.room["failed"] = True
+
     async def stop_room(self):
+        if self.probe:
+            self.probe.cancel()
+            await asyncio.gather(self.probe, return_exceptions=True)
+            self.probe = None
+        if self.link:
+            await self.link.close()
+            self.link = None
         for ws in list(self.guests):
             await ws.close()
         if self.site:
@@ -300,7 +342,11 @@ class Studio:
         self.site = self.room = None
 
     async def voice(self, request):
-        if request.headers.get("Origin") != self.origin or len(self.guests) >= 6:
+        if (
+            not self.room
+            or request.headers.get("Origin") != self.origin
+            or len(self.guests) >= 6
+        ):
             raise web.HTTPForbidden()
         ws = web.WebSocketResponse(max_msg_size=16384, heartbeat=15)
         await ws.prepare(request)
