@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.ffmpeg-cache/
+*.log
+bin/
+separated/
+.no_stems
+demucs.log
