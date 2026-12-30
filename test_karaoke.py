@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from karaoke import Karaoke, write_player
+from karaoke import Karaoke, mark_fades, write_player
 
 
 class PlayerTest(unittest.TestCase):
@@ -19,6 +19,15 @@ class PlayerTest(unittest.TestCase):
                 self.assertEqual(page.count("</script>"), 1)
                 raw = page.split("const words = ", 1)[1].split(";\n", 1)[0]
                 self.assertEqual(json.loads(raw), words)
+
+    def test_vocal_reentry(self):
+        import numpy as np
+
+        samples = np.ones(16000 * 12, dtype=np.float32) * 0.1
+        samples[38400:48000] = 0
+        words = [[3, 4, "Return"], [10, 11, "Steady"]]
+        mark_fades(samples, words)
+        self.assertEqual(words, [[3, 4, "Return", True], [10, 11, "Steady"]])
 
     def test_missing_pair(self):
         with tempfile.TemporaryDirectory() as root:

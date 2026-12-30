@@ -4,115 +4,342 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lumen · Sing along</title>
 <style>
-* {box-sizing:border-box}
-body {margin:0;background:radial-gradient(ellipse at 50% 20%,#17483f,transparent 70%),#071d20;
- color:#faf8ee;font:500 16px "Segoe UI",sans-serif;min-height:100vh;
- display:flex;flex-direction:column;text-align:center;padding:5vh 5vw}
-header {color:#98e9cc;letter-spacing:.23em;font-weight:700;font-size:13px}
-h1 {font:normal clamp(20px,3vw,36px) Georgia;margin:12px 0;overflow-wrap:anywhere}
-main {margin:auto 0;padding:64px 0 32px;position:relative}
-#line {font-size:clamp(32px,6vw,100px);font-weight:700;line-height:1.8;overflow-wrap:anywhere}
-#line span {display:inline-block;max-width:100%;transition:color .1s}
-.past {color:#82dfbd}
-.active {color:#ffce70}
-#next {font-size:clamp(20px,3vw,52px);color:#a3bcb7;margin-top:22px;min-height:2.6em;overflow-wrap:anywhere}
-#ball {position:absolute;top:0;left:0;width:clamp(14px,1.6vw,26px);aspect-ratio:1;border-radius:50%;
- background:radial-gradient(circle at 32% 24%,#fff7cc,#ffc45b 54%,#ec7837);box-shadow:0 0 22px #ffbe5370;pointer-events:none}
-audio {display:block;width:min(780px,100%);margin:16px auto}
-button {border:1px solid #49726c;border-radius:24px;padding:9px 16px;background:#123633;color:inherit;cursor:pointer}
-button:hover {background:#21534b}
-output {display:inline-block;min-width:76px;font-variant-numeric:tabular-nums}
-#status {color:#ffce70;min-height:1.5em}
+*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;background:#08131d;color:#fff;
+ font:500 16px "Segoe UI",sans-serif;text-align:center;display:flex;flex-direction:column;
+ padding:3vh 4vw;isolation:isolate}
+#scene,#scene::after,#scene::before,#scene video,#scene img{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}
+#scene{z-index:-1;overflow:hidden;background:#0c2529}
+#scene::before{content:"";background:radial-gradient(ellipse at 18% 40%,#19c69a,transparent 46%),
+ radial-gradient(ellipse at 80% 70%,#3768ec,transparent 51%);animation:swirl 16s ease-in-out infinite alternate}
+#scene.night::before{background:radial-gradient(#fff 1px,transparent 1.6px) 0 0/83px 95px,
+ radial-gradient(#b7caff 1px,transparent 2px) 0 0/157px 137px,linear-gradient(130deg,#142b64,#912763);
+ animation:stars 14s linear infinite}
+#scene.still::before{animation:none}
+@keyframes swirl{from{transform:scale(1.35) rotate(-12deg)}to{transform:scale(1.7) rotate(27deg)}}
+@keyframes stars{to{background-position:83px -95px,0 -137px,0 0}}
+#scene::after{content:"";background:linear-gradient(#04091588,#040915e3 38%,#040915de 68%,#040915aa)}
+header,nav,.group,.person{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px}
+header{justify-content:space-between}
+strong{font-size:12px;letter-spacing:.22em;color:#a7f8df}
+h1{font:normal clamp(20px,3vw,36px) Georgia;margin:10px;overflow-wrap:anywhere}
+button,select,input,label.pick{font:inherit;color:inherit;border:1px solid #ffffff44;border-radius:22px;padding:8px 14px;background:#101e30cc;cursor:pointer}
+button:hover,select:hover,label.pick:hover{background:#354660}
+option{background:#101e30;color:white}
+main{position:relative;flex:1;min-height:310px;overflow:hidden;mask-image:linear-gradient(transparent,#000 12% 92%,transparent)}
+.row{position:absolute;width:100%;top:42%;opacity:0;transform:translateY(160%) scale(.6);
+ transition:transform .48s cubic-bezier(.2,.75,.25,1),opacity .45s;pointer-events:none}
+.row[data-pos="-1"]{opacity:.18;transform:translateY(calc(-50% - 1.33 * var(--step))) scale(.61)}
+.row[data-pos="0"]{opacity:1;transform:translateY(-50%)}
+.row[data-pos="1"]{opacity:.85;color:var(--tint);transform:translateY(calc(-50% + var(--step))) scale(.75)}
+.row[data-pos="2"]{opacity:.45;color:var(--tint);transform:translateY(calc(-50% + 1.78 * var(--step))) scale(.58)}
+.row[data-pos="-2"]{transform:translateY(-240%) scale(.5)}
+main{--step:clamp(84px, min(15vh,12vw),180px)}
+.role{font-weight:700;color:var(--tint);font-size:clamp(16px,1.6vw,26px);letter-spacing:.06em}
+.phrase{position:relative;white-space:nowrap;font-size:clamp(22px,min(5.8vw,8vh),100px);line-height:1.5;font-weight:700;text-shadow:0 2px 8px #0008}
+.phrase span{display:inline-block}
+.past{color:var(--tint);opacity:.72}
+.active{color:#ffdb87}
+#ball{position:absolute;top:0;left:0;width:.31em;aspect-ratio:1;border-radius:50%;
+ background:radial-gradient(circle at 32% 24%,#fff7cc,#ffc45b 54%,#ec7837);box-shadow:0 0 22px #ffbe5370}
+audio{display:block;width:min(720px,100%);margin:10px auto}
+output{min-width:65px;font-variant-numeric:tabular-nums}
+#status{color:#ffdb87;min-height:1.5em}
+dialog{color:white;background:#101e30;border:1px solid #ffffff33;border-radius:24px;
+ width:min(650px,95vw);max-height:85vh;padding:0;text-align:left}
+dialog::backdrop{background:#030914bb}
+section{position:sticky;top:0;background:#101e30;padding:16px;border-bottom:1px solid #ffffff22}
+#people{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:6px;margin:12px 0}
+input{width:100%;min-width:0;cursor:text}
+.group{justify-content:space-between;padding:12px 16px;border-bottom:1px solid #ffffff22}
+.group p{margin:3px 0;flex:1;min-width:130px;overflow-wrap:anywhere}
+.group select{max-width:150px}
+small{color:#bbccdf}
+#done{background:#9affdc;color:#08201c;font-weight:700}
+@media(max-width:700px){header{justify-content:center}button,select,label.pick{padding:7px 10px;font-size:14px}}
+@media(prefers-reduced-motion:reduce){#scene::before{animation:none}.row{transition:opacity .15s}}
 </style>
-<header>LUMEN &nbsp; / &nbsp; SING ALONG</header>
+<div id="scene"><video muted playsinline loop hidden></video><img alt="" hidden></div>
+<header>
+<strong>LUMEN / SING ALONG</strong>
+<nav>
+<select id="theme" aria-label="Background"><option value="custom" disabled hidden>Custom</option><option value="aurora" selected>Aurora</option><option value="night">Starlight</option><option value="still">Still</option></select>
+<button id="pick">Photo or video</button><input hidden id="file" type="file" accept="image/*,video/*">
+<button id="parts">Solo</button>
+</nav>
+</header>
 <h1><!--song--></h1>
-<main>
-  <div id="line" dir="auto"></div>
-  <div id="next" dir="auto"></div>
-  <div id="ball" hidden></div>
-</main>
+<main><div id="ball" hidden></div></main>
 <footer>
-  <div id="status">Press play to begin</div>
-  <audio controls preload="metadata" src="instrumental.mp3"></audio>
-  <button id="earlier">Lyrics earlier</button>
-  <output>0.0 s</output>
-  <button id="later">Lyrics later</button>
-  <button id="full">Full screen</button>
+<div id="status">Press play to begin</div>
+<audio controls preload="metadata" src="instrumental.mp3"></audio>
+<nav><button id="earlier">Lyrics earlier</button><output>0.0 s</output>
+<button id="later">Lyrics later</button><button id="full">Full screen</button></nav>
 </footer>
+<dialog>
+<section>
+<header><b>Vocal parts</b><select id="count" aria-label="Singers"></select>
+<button id="auto">Auto arrange</button><button id="done">Done</button></header>
+<div id="people"></div>
+<small id="hint">Changing mode or Auto arrange resets parts. Pick a singer or Together. Split a section at any line or join it to the previous one.</small>
+</section>
+<div id="editor"></div>
+</dialog>
 <script>
 const words = /*words*/[];
-const audio = document.querySelector("audio");
-const line = document.querySelector("#line");
-const ball = document.querySelector("#ball");
-const statusText = document.querySelector("#status");
+const $ = selector => document.querySelector(selector);
+const audio = $("audio"), stage = $("main"), ball = $("#ball");
 const lines = [];
 let row;
-for (const [start,end,text] of words) {
-  if (!row || row.length >= 6 || row.size + text.length > 26 ||
+for (const [start,end,text,fade] of words) {
+  if (!row || fade || row.length >= 6 || row.size + text.length > 26 ||
       start - row.at(-1).end > 1 || /[.!?。！？]$/.test(row.at(-1).text)) {
     row = [];
     row.size = 0;
     lines.push(row);
   }
-  row.push({start,end,text});
+  row.push({start,end,text,fade});
   row.size += text.length + 1;
 }
-
-let delay = 0, shown = -1, frame;
-function draw() {
-  cancelAnimationFrame(frame);
-  const time = audio.currentTime - delay;
-  let n = 0;
-  while (n+1 < lines.length && time >= Math.min(lines[n+1][0].start, Math.max(lines[n].at(-1).end,
-         lines[n+1][0].start - 1.5))) n++;
-  const current = lines[n];
-  if (shown !== n) {
-    shown = n;
-    line.replaceChildren();
-    for (const word of current) {
-      const span = document.createElement("span");
-      span.textContent = word.text;
-      line.append(span, " ");
-    }
-    document.querySelector("#next").textContent = lines[n+1]?.map(w=>w.text).join(" ") || "";
-  }
-  let i = 0;
-  while (i+1 < current.length && current[i+1].start <= time) i++;
-  const word = current[i], next = current[i+1];
-  const until = next?.start ?? lines[n+1]?.[0].start;
-  const wait = time < word.start ? word.start-time : time > word.end ? until-time : 0;
-  statusText.textContent = audio.error ? "Keep the instrumental file beside this page." :
-    audio.ended ? "Play again" : audio.paused ? (audio.currentTime ? "Paused" : "Press play to begin") :
-    wait > 1 ? "Vocals in " + Math.ceil(wait) + " s" : "";
-  for (let j=0;j<current.length;j++) {
-    const w = current[j];
-    line.children[j].className = j < i || time >= w.end ? "past" :
-      time >= w.start ? "active" : "";
-  }
-  ball.hidden = audio.ended || wait > 1 || (!next && time > word.end);
-  if (!ball.hidden) {
-    const a = line.children[i], b = time < word.start ? a : line.children[i+1] || a;
-    const hop = next ? Math.min(.55,next.start-word.start) : word.end-word.start;
-    const p = time < word.start ? Math.max(0, 1-(word.start-time)/.55) : Math.max(0, Math.min(1, 1-((next?.start ?? word.end)-time)/hop));
-    const x = el => el.offsetLeft + el.offsetWidth/2;
-    const y = el => el.offsetTop + el.offsetHeight*.1;
-    const left = x(a)+(x(b)-x(a))*p;
-    const top = y(a)+(y(b)-y(a))*p - 4*p*(1-p)*Math.min(52,a.offsetHeight*.5);
-    ball.style.transform = 'translate('+left+'px,'+top+'px) translate(-50%,-100%)';
-  }
-  if (!audio.paused && !audio.ended) frame = requestAnimationFrame(draw);
+const colors = ["#78f1dd","#ff99c3","#a9bbff","#ffe589","#dba6ff","#c2f78c"];
+const modes = ["Solo","Duet","Trio","4 singers","5 singers","6 singers"];
+const lyric = i => lines[i].map(w=>w.text).join(" ");
+const start = i => lines[i][0].start;
+const gap = i => start(i)-lines[i-1].at(-1).end;
+const label = role => role === -1 ? "Together" : names[role];
+const tint = role => colors[role] || "#fff";
+const storageKey = "lumen.parts.1:"+location.pathname+":"+words.length+":"+words.at(-1)[1];
+let names = colors.map((_,i)=>"Singer "+(i+1)), count = 1;
+let sections = [{at:0,role:0}];
+function save(){
+  try { localStorage.setItem(storageKey,JSON.stringify({names,count,sections})); }
+  catch { $("#hint").textContent = "Browser storage unavailable. Changes apply to this session."; }
 }
-function shift(amount) {
-  delay = Math.round((delay+amount)*10)/10;
-  document.querySelector("output").value = delay.toFixed(1)+" s";
+try {
+  const data = JSON.parse(localStorage.getItem(storageKey));
+  if (data && Number.isInteger(data.count) && data.count>=1 && data.count<=6 &&
+      Array.isArray(data.names) && data.names.length===6 && data.names.every(n=>typeof n==="string") &&
+      data.sections?.[0]?.at===0 && data.sections.every((s,i,a)=>Number.isInteger(s.at) &&
+      s.at<lines.length && (!i || s.at>a[i-1].at) && Number.isInteger(s.role) && s.role>=-1 && s.role<data.count)) {
+    ({names,count,sections}=data);
+  }
+} catch {}
+// Use recurring phrases as chorus candidates. Prefer breath gaps for solo handoffs.
+function arrange(){
+  sections=[];
+  const keys = lines.map((_,i)=>lyric(i).toLowerCase().replace(/[^\p{L}\p{N}]/gu,""));
+  const seen = new Map(), chorus = new Set();
+  keys.forEach((key,i)=>{
+    if(key.length<9) return;
+    if(seen.has(key)){
+      chorus.add(i);
+      chorus.add(seen.get(key));
+    } else seen.set(key,i);
+  });
+  let solo=0;
+  for(let i=0;i<lines.length;i++){
+    const prev=sections.at(-1);
+    const shared=count>1 && chorus.has(i) && chorus.size<lines.length;
+    if(!prev || shared!==(prev.role===-1) || (!shared && (
+      lines[i][0].fade || gap(i)>=1.6 || i-prev.at>=6 || (i-prev.at>=3 &&
+      (gap(i)>.5 || /[.!?。！？]$/.test(lyric(i-1)) || start(i)-start(prev.at)>=16))))) {
+      sections.push({at:i,role:shared ? -1 : solo++ % count});
+    }
+  }
+}
+function element(tag,parent,text){
+  const el=document.createElement(tag);
+  if(text!==undefined) el.textContent=text;
+  parent.append(el);
+  return el;
+}
+const dialog=$("dialog"), editor=$("#editor");
+modes.forEach((name,i)=>$("#count").add(new Option(name,i+1)));
+function edit(){
+  $("#count").value=count;
+  $("#people").replaceChildren();
+  names.slice(0,count).forEach((name,i)=>{
+    const field=element("input",$("#people"));
+    field.value=name;
+    field.maxLength=18;
+    field.setAttribute("aria-label","Singer "+(i+1));
+    field.style.color=colors[i];
+    field.oninput=()=>{
+      names[i]=field.value.trim() || "Singer "+(i+1);
+      editor.querySelectorAll("select").forEach(s=>s.options[i].text=names[i]);
+    };
+  });
+  editLines();
+}
+function editLines(){
+  editor.replaceChildren();
+  let k=0;
+  lines.forEach((line,i)=>{
+    if(sections[k+1]?.at===i) k++;
+    const part=sections[k], first=part.at===i;
+    const block=element("div",editor);
+    block.className="group";
+    const time=Math.floor(start(i));
+    element("small",block,Math.floor(time/60)+":"+String(time%60).padStart(2,"0"));
+    const text=element("p",block,lyric(i));
+    text.style.color=tint(part.role);
+    if(first){
+      const select=element("select",block);
+      select.setAttribute("aria-label","Section at line "+(i+1));
+      names.slice(0,count).forEach((n,j)=>select.add(new Option(n,j)));
+      if(count>1) select.add(new Option("Together",-1));
+      select.value=part.role;
+      select.style.color=tint(part.role);
+      select.onchange=()=>{part.role=Number(select.value);editLines()};
+    }
+    if(i){
+      element("button",block,first?"Join":"Split").onclick=()=>{
+        if(first) sections.splice(sections.indexOf(part),1);
+        else sections.splice(sections.indexOf(part)+1,0,{at:i,role:part.role});
+        editLines();
+      };
+    }
+  });
+}
+$("#count").onchange=()=>{
+  count=Number($("#count").value);
+  arrange();
+  edit();
+};
+$("#auto").onclick=()=>{arrange();editLines()};
+$("#parts").onclick=()=>{audio.pause();edit();dialog.showModal()};
+$("#done").onclick=()=>{save();dialog.close()};
+dialog.oncancel=save;
+dialog.onclose=()=>{applyParts();draw()};
+
+const scene=$("#scene"), movie=$("video"), photo=$("#scene img");
+let url;
+function clearMedia(){
+  movie.pause();
+  movie.removeAttribute("src");
+  movie.load();
+  movie.hidden=photo.hidden=true;
+  photo.removeAttribute("src");
+  if(url) URL.revokeObjectURL(url);
+  url=null;
+  $("#pick").textContent="Photo or video";
+}
+$("#theme").onchange=e=>{clearMedia();scene.className=e.target.value};
+$("#pick").onclick=()=>$("#file").click();
+$("#file").onchange=e=>{
+  const file=e.target.files[0];
+  if(!file) return;
+  clearMedia();
+  const media=file.type.startsWith("video/") ? movie : photo;
+  url=URL.createObjectURL(file);
+  media.src=url;
+  media.hidden=false;
+  $("#theme").value="custom";
+  $("#pick").textContent="Change background";
+  e.target.value="";
+};
+function syncVideo(){
+  if(movie.hidden || !Number.isFinite(movie.duration) || !movie.duration) return;
+  const pos=audio.currentTime%movie.duration;
+  if(Math.abs(movie.currentTime-pos)>.25 || audio.paused) movie.currentTime=pos;
+  movie.playbackRate=audio.playbackRate;
+  if(audio.paused) movie.pause();
+  else if(movie.paused) movie.play().catch(()=>{});
+}
+for(const media of [movie,photo]) media.onerror=()=>{
+  if(!media.hasAttribute("src")) return;
+  clearMedia();
+  $("#theme").value="aurora";
+  scene.className="aurora";
+  $("#pick").textContent="Unsupported file · Retry";
+};
+movie.onloadedmetadata=syncVideo;
+for(const event of ["play","pause","seeked","ratechange","timeupdate"]) audio.addEventListener(event,syncVideo);
+const rows=lines.map((line,i)=>{
+  const node=element("div",stage);
+  node.className="row";
+  const phrase=element("div",node);
+  phrase.className="phrase";
+  phrase.dir="auto";
+  for(const word of line){
+    element("span",phrase,word.text);
+    phrase.append(" ");
+  }
+  const role=element("div",node);
+  role.className="role";
+  return {node,phrase,role};
+});
+function applyParts(){
+  $("#parts").textContent=modes[count-1]+" · Parts";
+  let k=0;
+  rows.forEach(({node,role},i)=>{
+    if(sections[k+1]?.at===i) k++;
+    const who=sections[k].role;
+    node.style.setProperty("--tint",tint(who));
+    role.textContent=count>1 ? label(who) : "";
+  });
+}
+function fit(){
+  for(const {phrase} of rows) phrase.style.fontSize="";
+  const sizes=rows.map(({phrase})=>phrase.scrollWidth>phrase.clientWidth ?
+     parseFloat(getComputedStyle(phrase).fontSize)*phrase.clientWidth/phrase.scrollWidth*.96 : 0);
+  rows.forEach(({phrase},i)=>{if(sizes[i]) phrase.style.fontSize=sizes[i]+"px"});
+}
+let delay=0, shown=-1, frame;
+function draw(){
+  cancelAnimationFrame(frame);
+  const time=audio.currentTime-delay;
+  let n=0;
+  while(n+1<lines.length && time>=Math.min(start(n+1),Math.max(lines[n].at(-1).end,start(n+1)-1.5))) n++;
+  const current=lines[n], line=rows[n].phrase;
+  if(shown!==n){
+    const jump=shown<0 || Math.abs(n-shown)>1;
+    rows.forEach(({node,phrase},j)=>{
+      node.style.transition=jump?"none":"";
+      node.dataset.pos=Math.max(-2,Math.min(3,j-n));
+      if(j!==n && Math.abs(j-n)<=2) for(const span of phrase.querySelectorAll("span")) span.className="";
+    });
+    line.append(ball);
+    shown=n;
+  }
+  let i=0;
+  while(i+1<current.length && current[i+1].start<=time) i++;
+  const word=current[i], next=current[i+1];
+  const until=next?.start ?? lines[n+1]?.[0].start;
+  const wait=time<word.start ? word.start-time : time>word.end ? until-time : 0;
+  $("#status").textContent=audio.error ? "Keep the instrumental file beside this page." :
+    audio.ended ? "Play again" : audio.paused ? (audio.currentTime ? "Paused" : "Press play to begin") :
+    wait>1 ? "Vocals in "+Math.ceil(wait)+" s" : "";
+  for(let j=0;j<current.length;j++){
+    const w=current[j];
+    line.children[j].className=j<i || time>=w.end ? "past" : time>=w.start ? "active" : "";
+  }
+  ball.hidden=audio.ended || wait>1 || (!next && time>word.end);
+  if(!ball.hidden){
+    const a=line.children[i], b=time<word.start || !next ? a : line.children[i+1];
+    const hop=next ? Math.min(.55,next.start-word.start) : word.end-word.start;
+    const p=time<word.start ? Math.max(0,1-(word.start-time)/.55) :
+      Math.max(0,Math.min(1,1-((next?.start ?? word.end)-time)/hop));
+    const x=el=>el.offsetLeft+el.offsetWidth/2;
+    const left=x(a)+(x(b)-x(a))*p;
+    const top=a.offsetHeight*(.19-4*p*(1-p)*.36);
+    ball.style.transform='translate('+left+'px,'+top+'px) translate(-50%,-100%)';
+  }
+  if(!audio.paused && !audio.ended) frame=requestAnimationFrame(draw);
+}
+function shift(amount){
+  delay=Math.round((delay+amount)*10)/10;
+  $("output").value=delay.toFixed(1)+" s";
   draw();
 }
-document.querySelector("#earlier").onclick = () => shift(-.1);
-document.querySelector("#later").onclick = () => shift(.1);
-document.querySelector("#full").onclick = () => document.fullscreenElement ?
+$("#earlier").onclick=()=>shift(-.1);
+$("#later").onclick=()=>shift(.1);
+$("#full").onclick=()=>document.fullscreenElement ?
   document.exitFullscreen() : document.documentElement.requestFullscreen();
-for (const event of ["play","pause","seeked","ended","error","loadedmetadata"]) audio.addEventListener(event,draw);
-window.addEventListener("resize",draw);
+for(const event of ["play","pause","seeked","ended","error","loadedmetadata"]) audio.addEventListener(event,draw);
+window.addEventListener("resize",()=>{fit();draw()});
+applyParts();
+fit();
 draw();
 </script>
 </html>

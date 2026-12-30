@@ -12,12 +12,40 @@ import tempfile
 import threading
 
 
+def mark_fades(samples, words, rate=16000):
+    """Flag a vocal level drop followed by a strong re-entry on a word."""
+    import numpy as np
+
+    block = rate // 20
+    frames = samples[:len(samples) // block * block].reshape(-1, block)
+    power = np.mean(frames ** 2, axis=1)
+    last = -10
+    for index, word in enumerate(words):
+        start = word[0]
+        i = round(start * 20)
+        if start - last < 5 or i < 40 or i + 8 > len(power):
+            continue
+        before = power[i-40:i-12].mean()
+        quiet = power[i-12:i-2].mean()
+        after = power[i:i+8].mean()
+        if min(before, after) > max(0.00001, 12 * quiet):
+            # Whisper can put the first syllable slightly before the energy rise.
+            if index and start - words[index-1][0] < .5 and (
+                    index == 1 or words[index-1][0] - words[index-2][1] >= .5):
+                word = words[index-1]
+            word.append(True)
+            last = start
+
+
 def transcribe(vocals):
     from faster_whisper import WhisperModel
 
+    from faster_whisper.audio import decode_audio
+
+    samples = decode_audio(vocals, sampling_rate=16000)
     model = WhisperModel("base", device="cpu", compute_type="int8")
     segments, _ = model.transcribe(
-        vocals, word_timestamps=True, condition_on_previous_text=False,
+        samples, word_timestamps=True, condition_on_previous_text=False,
         beam_size=3, vad_filter=True, vad_parameters={"min_silence_duration_ms": 700},
     )
     words = []
@@ -32,6 +60,7 @@ def transcribe(vocals):
                 words[-1][2] += " " + text
             else:
                 words.append([start, end, text])
+    mark_fades(samples, words)
     return words
 
 

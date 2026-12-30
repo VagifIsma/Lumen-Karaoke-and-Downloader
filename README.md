@@ -1,6 +1,6 @@
 # Lumen · Sing along
 
-**Turn a recording into a karaoke player on Windows.** Separate the vocals, play the instrumental and follow a bouncing ball from word to word. The next line appears underneath so you can see what comes next.
+**Turn a recording into a karaoke player on Windows.** Separate the vocals, play the instrumental and follow a bouncing ball from word to word. See the next two lines and who sings them before they scroll into place.
 
 [Quick start](#getting-started) · [Create a karaoke track](#sing-along) · [How it works](#how-it-works) · [Original project](https://github.com/rbertinc/youtube-to-mp3)
 
@@ -64,6 +64,18 @@ Files are saved to your Downloads folder by default. You can pick another folder
 3. Press play in the browser. The ball follows the words over the instrumental. Seek with the audio controls, go full screen or adjust the lyrics by 0.1 seconds per click.
 
 Reopen `Sing along (mp3).html` or `Sing along (wav).html` offline. Keep the matching instrumental beside it. The page contains the recognized words and timings. Generating again in the same folder replaces that format's page. Singing, overlapping voices and long instrumental passages can lead to missed or incorrect words and timing drift.
+
+### Share a song
+
+Open **Solo · Parts** for a duet or a group of up to six. Give each singer a name. Color and name identify each part, and **Together** marks lines for everyone. The editor pauses playback.
+
+**Auto arrange** rotates soloists at vocal re-entries, pauses and phrase boundaries. Repeated lines are candidates for a shared chorus. This is a suggested arrangement, not voice identification. Use **Split** at a handoff, **Join** to extend a section and the dropdown to match each singer to the recording. Changing group size or choosing Auto arrange rebuilds the parts. **Done** saves the arrangement in this browser when local storage is available.
+
+### Set the stage
+
+Pick Aurora, Starlight or Still. **Photo or video** loads a local image or a browser-compatible video. For a video you have permission to use, save the matching MP4 in Lumen first, then choose it here. The video is muted, loops and follows playback. A dark overlay keeps lyrics legible. Select the file again after reopening the page.
+
+Regenerate older players with **Sing along** to get the new controls.
 
 ## How it works
 
