@@ -76,5 +76,13 @@ if errorlevel 1 (
 )
 
 :launch
+if not exist ".no_stems" (
+  ".venv\Scripts\python.exe" -c "import sys; sys.version_info >= (3,13) and sys.exit(0); from importlib.metadata import version; sys.exit(version('av') != '16.1.0' or version('faster-whisper') != '1.2.1')" 2>nul
+  if errorlevel 1 (
+    echo Installing local lyric recognition...
+    ".venv\Scripts\python.exe" -m pip install "faster-whisper==1.2.1" "av==16.1.0" "numpy<2"
+    if errorlevel 1 echo Sing along unavailable. Retry setup on the next launch.
+  )
+)
 ".venv\Scripts\python.exe" app.py
 if errorlevel 1 pause

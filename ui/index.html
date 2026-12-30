@@ -545,6 +545,7 @@
 
         <div class="banner" id="banner">
           <span id="bannerText"></span>
+          <button class="link" id="sing" hidden>Sing along</button>
           <button class="link" id="openFolderBtn">Open folder</button>
         </div>
       </section>
@@ -626,7 +627,7 @@
       const hints = {
         one: "",
         stems: "Saves vocals, drums, bass, and other. First split downloads the Demucs model.",
-        karaoke: "Saves vocals and instrumental. First split downloads the Demucs model.",
+        karaoke: "Saves vocals and instrumental. Choose Sing along after splitting for synced lyrics.",
       };
       let hint = hints[state.audioMode] || "";
       if (splitting && state.deviceName) {
@@ -674,6 +675,7 @@
 
     function showBanner(type, text, showOpen) {
       const banner = $("banner");
+      $("sing").hidden = true;
       banner.className = `banner show ${type}`;
       $("bannerText").textContent = text;
       $("openFolderBtn").hidden = !showOpen;
@@ -739,6 +741,11 @@
           updateGoLabel();
           state.lastOutput = progress.output_dir || state.folder;
           showBanner("ok", state.audioMode !== "one" ? "Stems saved to a new folder." : "Saved to your folder.", true);
+          if (progress.karaoke_format) {
+            $("bannerText").textContent = "Karaoke ready. Create synced lyrics from vocals.";
+            $("sing").hidden = false;
+            $("banner").scrollIntoView({block: "nearest"});
+          }
         } else if (progress.status === "error") {
           stopPoll();
           state.busy = false;
@@ -832,6 +839,33 @@
     });
     $("minBtn").addEventListener("click", () => window.pywebview.api.minimize());
     $("closeBtn").addEventListener("click", () => window.pywebview.api.close());
+
+    $("sing").onclick = async () => {
+      const controls = document.querySelectorAll("main button:not(:disabled), main input:not(:disabled), main select:not(:disabled)");
+      controls.forEach(el => el.disabled = true);
+      const sing = $("sing");
+      sing.disabled = false;
+      const start = sing.onclick;
+      sing.textContent = "Cancel";
+      sing.onclick = () => window.pywebview.api.stop_lyrics();
+      $("bannerText").textContent = "Recognizing lyrics locally… First run downloads Whisper.";
+      try {
+        const result = await window.pywebview.api.sing_along();
+        if (result.ok) {
+          showBanner("ok", "Sing along saved. Reopen the HTML file anytime.", true);
+        } else {
+          showBanner("err", result.error, true);
+          sing.hidden = false;
+        }
+      } catch (err) {
+        showBanner("err", String(err), true);
+        sing.hidden = false;
+      } finally {
+        controls.forEach(el => el.disabled = false);
+        sing.textContent = "Sing along";
+        sing.onclick = start;
+      }
+    };
 
     goBtn.addEventListener("click", async () => {
       if (state.busy) {

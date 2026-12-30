@@ -246,6 +246,7 @@ class Converter:
             total=0,
             error="",
             output_dir=folder,
+            karaoke_format=fmt if audio_mode == "karaoke" else None,
         )
 
         thread = threading.Thread(
@@ -310,6 +311,7 @@ class Converter:
             total=0,
             error="",
             output_dir=folder,
+            karaoke_format=fmt if audio_mode == "karaoke" else None,
         )
         thread = threading.Thread(
             target=self._run_local,

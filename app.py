@@ -5,11 +5,13 @@ import os
 import sys
 import threading
 import webbrowser
+from pathlib import Path
 from typing import Any, Optional
 
 import webview
 
 from converter import Converter
+from karaoke import Karaoke
 
 
 def default_download_dir() -> str:
@@ -32,6 +34,7 @@ def hide_console() -> None:
 class Api:
     def __init__(self) -> None:
         self.converter = Converter()
+        self._karaoke = Karaoke()
         self.folder = default_download_dir()
         self._window: Optional[Any] = None
 
@@ -91,6 +94,21 @@ class Api:
     def get_progress(self) -> dict:
         return self.converter.get_progress()
 
+    def sing_along(self) -> dict:
+        result = self.converter.get_progress()
+        if result["status"] != "done" or not result.get("karaoke_format"):
+            return {"ok": False, "error": "Finish a karaoke split first."}
+        try:
+            page = self._karaoke.build(Path(result["output_dir"]), result["karaoke_format"])
+            if not webbrowser.open(page.as_uri()):
+                return {"ok": False, "error": "Open the saved Sing along page in the output folder."}
+            return {"ok": True}
+        except (ValueError, OSError) as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def stop_lyrics(self) -> None:
+        self._karaoke.cancel()
+
     def cancel(self) -> dict:
         return self.converter.cancel()
 
@@ -146,6 +164,7 @@ def main() -> None:
     def on_shown() -> None:
         threading.Timer(0.4, hide_console).start()
 
+    window.events.closed += api.stop_lyrics
     window.events.shown += on_shown
     webview.start()
 

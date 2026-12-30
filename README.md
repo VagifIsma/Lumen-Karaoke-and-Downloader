@@ -47,6 +47,14 @@ The first run takes a while. It creates a `.venv` folder, installs the app's pac
 
 Files are saved to your Downloads folder by default. You can pick another folder in the app.
 
+## Sing along
+
+1. Choose a local recording or an authorized single video, select MP3 or WAV and **Karaoke**, then start the split.
+2. Click **Sing along** in the completion banner. The first use downloads the multilingual Whisper base model (about 150 MB). Recognition runs locally on the CPU using the isolated vocals. Cancel stops recognition and keeps both tracks.
+3. Press play in the browser. The ball follows the words over the instrumental. Seek with the audio controls, go full screen or adjust the lyrics by 0.1 seconds per click.
+
+Reopen `Sing along (mp3).html` or `Sing along (wav).html` offline. Keep the matching instrumental beside it. The page contains the recognized words and timings. Generating again in the same folder replaces that format's page. Singing, overlapping voices and long instrumental passages can lead to missed or incorrect words and timing drift.
+
 ## How it works
 
 | File | What it does |
@@ -54,6 +62,8 @@ Files are saved to your Downloads folder by default. You can pick another folder
 | `app.py` | Opens the app window ([pywebview](https://pywebview.flowrl.com/)) and connects the UI to the Python code |
 | `converter.py` | Downloads and converts with [yt-dlp](https://github.com/yt-dlp/yt-dlp) and FFmpeg, and reports progress |
 | `stems.py` | Runs Demucs to split audio into stems |
+| `karaoke.py` | Recognizes word timings with faster-whisper and writes a local player |
+| `ui/karaoke.html` | Plays the instrumental and animates lyrics from the audio clock |
 | `ui/index.html` | The interface |
 | `run.bat` | Picks a supported Python, sets up the environment, installs packages, and starts the app |
 
