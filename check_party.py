@@ -42,13 +42,26 @@ def play(browser, host_url, guest_url=None):
     for i in range(2):
         p = create()
         if i == 0 and not guest_url.startswith("https:"):
-            p.route("**/track/*", lambda route: route.fulfill(status=503, body="Retry"), times=1)
-        p.goto(guest_url, timeout=30000)
+            p.route(
+                "**/track/*",
+                lambda route: route.fulfill(status=503, body="Retry"),
+                times=1,
+            )
+        if i == 1 and not guest_url.startswith("https:"):
+            p.goto(host.evaluate("roomState.room.address"))
+            p.fill("input", host.evaluate("roomState.room.pin"))
+            p.click("button")
+        else:
+            p.goto(guest_url, timeout=30000)
         p.fill("#name", ["Alex", "Sam"][i])
         p.click("#join")
         p.wait_for_function("joined && chart && backing.readyState>=2", timeout=30000)
         p.click("#mic")
-        p.wait_for_function("stream!==null")
+        p.wait_for_function("!!stream")
+        p.click("#ready")
+        if i == 1:
+            p.locator("summary").first.click()
+            p.select_option("#myFx", "echo")
         guests.append(p)
     a, b = guests
     host.wait_for_function("remote.size===2")
@@ -63,17 +76,22 @@ def play(browser, host_url, guest_url=None):
     host.select_option("#fx", "robot")
     host.click("#dismiss")
     a.click("#language")
-    a.wait_for_function("document.documentElement.lang==='ru' && !$('#mic').textContent.includes('Stop mic')")
+    a.wait_for_function(
+        "document.documentElement.lang==='ru' && !$('#mic').textContent.includes('Stop mic')"
+    )
     a.click("#language")
     host.click("#battle")
     host.check("#autoClip")
     host.get_by_text("Room singers", exact=True).click()
     host.wait_for_function("audio.currentTime>1 && challenge?.phones")
+    assert host.evaluate("!$('#lane').hidden && liveEffects()[1]==='echo'")
     for p in guests:
         p.wait_for_function(
             "!backing.paused && backing.currentTime>.4 && document.querySelector('#board').textContent.includes('Alex')"
         )
-        p.wait_for_function("clock.effect==='robot' && clock.key===3 && clock.rate===1.15 && clock.recording")
+        p.wait_for_function(
+            "clock.effect==='robot' && clock.key===3 && clock.rate===1.15 && clock.recording"
+        )
         assert p.evaluate(
             "mode==='blind' && !nextPacket.size && monitor.gain.value===0"
         )
@@ -123,9 +141,42 @@ def play(browser, host_url, guest_url=None):
         assert clip.streams.video and clip.streams.audio
         assert next(clip.decode(video=0)).width == 1280
     with av.open(download.value.path()) as clip:
-        assert any(np.max(np.abs(f.to_ndarray())) > .001 for f in clip.decode(audio=0))
+        assert any(np.max(np.abs(f.to_ndarray())) > 0.001 for f in clip.decode(audio=0))
     print("Shared sound settings and performance clip passed")
     host.click("#dismiss")
+    for p in guests:
+        p.click("#ready")
+    host.click("#battle")
+    host.select_option("#gameMode", "replay")
+    host.get_by_text("Room singers", exact=True).click()
+    host.wait_for_function(
+        "challenge?.game==='replay' && audio.currentTime>1 && !!recorders"
+    )
+    host.click("#battle")
+    host.get_by_text("Play mix for participants").click()
+    for p in guests:
+        p.wait_for_function("$('#replay').readyState>=2")
+        p.evaluate("$('#replay').pause()")
+    print("Blind replay passed")
+    host.click("#dismiss")
+    host.click("#battle")
+    host.get_by_text("Guess the song", exact=True).click()
+    a.locator("#quiz button").first.click()
+    host.wait_for_function("quizRound?.votes.has(0)")
+    host.get_by_text("Reveal answer", exact=True).click()
+    b.wait_for_function("$('#quiz').textContent.includes('♫')")
+    host.click("#dismiss")
+    print("Shared quiz passed")
+    host.evaluate("takes.forEach(t=>t.saved=true)")
+    original = a.evaluate("chart.song")
+    host.click("#libraryBtn")
+    host.get_by_text("Open", exact=True).click()
+    host.wait_for_function("sending")
+    for p in guests:
+        p.wait_for_function(
+            "id=>joined && chart.song!==id && backing.readyState>=2", arg=original
+        )
+    print("Room retained across songs")
     host.click("#party")
     host.get_by_text("Stop room", exact=True).click()
     host.wait_for_function("!sending")
@@ -155,6 +206,12 @@ def run(root, online=False):
                 [[i, i + 0.8, f"Test {i}."] for i in range(65)],
                 profiles(samples, samples),
             )
+            second = root / "Other (karaoke)"
+            second.mkdir()
+            (second / "instrumental.wav").write_bytes(
+                (root / "instrumental.wav").read_bytes()
+            )
+            write_player(second, "wav", [[0, 1, "Second."]])
             url = asyncio.run_coroutine_threadsafe(
                 server.register(path), server.loop
             ).result(5)

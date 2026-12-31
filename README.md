@@ -93,7 +93,7 @@ Regenerate older players with **Sing along** to get the new controls.
 
 ### Быстрый старт
 
-Нажмите **RU** в приложении, плеере или на странице гостя. Откройте песню и выберите **Звук и эффекты** для смены темпа, тональности и голоса. Для игры через интернет откройте **Комната → Создать онлайн-комнату**, дождитесь ссылки и отправьте её друзьям. После подключения микрофонов нажмите **Распределить партии**. Для записи клипа с согласия всех участников откройте **Соревнование**, отметьте создание клипа и выберите **Участники комнаты**. Скачайте ролик через **Послушать и сохранить** до закрытия вкладки.
+Нажмите **RU** в приложении, плеере или на странице гостя. Откройте песню и выберите **Звук и эффекты** для смены темпа, тональности и голоса. Для игры через интернет откройте **Комната → Создать онлайн-комнату**, дождитесь ссылки и отправьте её друзьям. Гости выбирают аватар, подключают микрофоны и нажимают **Я готов петь**. Ведущий нажимает **Распределить партии** и выбирает режим в **Соревновании**. Альтернативный вход по восьмизначному коду доступен на временном адресе комнаты. Для записи клипа с согласия всех участников откройте **Соревнование**, отметьте создание клипа и выберите **Участники комнаты**. Скачайте ролик через **Послушать и сохранить** до закрытия вкладки.
 
 ## Record and save
 
@@ -104,6 +104,22 @@ Keep Lumen open and use the player opened by **Sing along** or **Karaoke library
 | ![Recording a sample with a virtual mic](docs/screenshots/recording.png) | ![Listen to the mix and voices, then download either version](docs/screenshots/takes.png) |
 
 **Takes** keeps two audio versions and any optional clip in memory. **Voices** contains the active microphones. **Mix** adds the instrumental at playback volume. The guide vocal stays out of the mix. Listen, then use **Save MP3** for a local 192 kbps conversion or download the original browser recording, usually WebM in Edge. Save before switching songs or closing the tab. The original download also works for takes over the 128 MB conversion limit.
+
+### Party games · 1.3
+
+Open **Pitch challenge**. Light bars show the target ahead of the vertical marker. Colored trails show octave-adjusted singing, with a flash for perfect hits. Guests see their own trace. Results include accuracy, best streak, note counts and grades S (95%), A (85%), B (70%), C (50%) and D. A dash means no scored samples.
+
+| Mode | Rules |
+| --- | --- |
+| Chaos | Each singer cycles through four effects every 15 seconds of song time. Hear them in Together or in the recorded mix. |
+| Team battle | Odd and even seats form two teams. The higher mean of individual accuracy scores wins. |
+| Memory | Sing with every third word masked. |
+| Sudden death | Ten consecutive missed pitch samples eliminate a player from scoring. |
+| Roulette | Assign parts at random with advance cues. Original assignments return after the round. |
+| Guess the song | With at least two library entries, guess an eight-second instrumental preview. Choose **Reveal answer** to see who got it. Use a library you have permission to share. |
+| Blind replay | Ask everyone for permission first. The round records the mix in Blind. Afterward the host can select **Play mix for participants**. The latest replay (up to 64 MB) is held in memory. Guests who confirmed and stayed connected receive a temporary media link. Keep it private. |
+
+**Sound & FX** on the computer and **My sound** on each guest device provide individual effects, input gain, a manual microphone offset (±300 ms) and per-singer monitoring levels. The speaker button mutes a singer only for you. Use headphones, check the level meter and increase the offset if you hear your recorded part late. The host estimates compensation from ping and playback timestamps for the mix and video. Network delays can still be audible live. The clean Voices track is unadjusted.
 
 ### Play a round
 
@@ -123,9 +139,9 @@ The standalone HTML supports offline lyrics, the guide track with the matching v
 
 **Party → Start online room** opens a temporary [Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/). The first use downloads cloudflared and verifies its checksum. Keep the Windows app and host tab open while waiting for the QR. The address can take several minutes to become reachable. If activation fails, stop the room and try again.
 
-1. Send **Copy invite** privately to friends or show them the QR. Guests can use different internet connections. They open the link in a browser, enter a name, tap **Join room** and **Start mic**. Wear headphones and keep the tab visible. Tap **Tap to hear the song** if the browser blocks playback.
-2. The host can click **Join with computer mic** or just run the room. Allow up to six singers total. Wait for **Ready** and **Mic on**, then choose **Use joined singers**. Adjust **Parts** if needed.
-3. Choose **Blind** or **Together**. Press Play for free singing or **Pitch challenge → Room singers** for a scored round. Each device plays the backing locally and follows host play, pause and seek changes. Guests see upcoming lyrics, assignments, scores and final rankings. The game uses the playback position captured with each guest's mic packet to score it. Internet delay is still audible when monitoring voices.
+1. Send **Copy invite** privately to friends or show them the QR. Guests can use different internet connections. They open the link in a browser, enter a name, tap **Join room** and **Start mic**, check the meter and tap **Ready to sing** after the backing loads. Alternatively, open the room’s temporary base address and enter its eight-digit PIN. The PIN requires that address. Wear headphones and keep the tab visible. Tap **Tap to hear the song** if the browser blocks playback.
+2. The host can click **Join with computer mic** or just run the room. Allow up to six singers total. Wait for the confirmation check mark and **Mic on**, then choose **Use joined singers**. Adjust **Parts** if needed.
+3. Choose **Blind** or **Together**. Press Play for free singing or **Pitch challenge → Room singers** for a scored round with a three-second countdown. Confirm readiness again for each new round. Each device plays the backing locally and follows host play, pause and seek changes. Guests see upcoming lyrics, assignments, scores and final rankings. The game uses the playback position captured with each guest's mic packet to score it. Internet delay is still audible when monitoring voices.
 4. After a brief disconnect the guest page retries and the server reserves the slot for 30 seconds. Tap **Start mic** again. Choose **Stop room** when finished.
 
 | Mode | What singers hear |
@@ -133,14 +149,14 @@ The standalone HTML supports offline lyrics, the guide track with the matching v
 | **Blind** (default) | The backing track. The server sends no live voices to other guests. The host still receives audio for scoring and can record it. |
 | **Together** | The backing and the other singers, without playing their own mic back to them. Guests can adjust the volume of other singers. |
 
-The host can switch modes live. In both modes, **Record** can capture all active microphones. Tell everyone before recording. Only share recordings you have permission to share. Anyone with the invite can join. The current instrumental, timed lyrics, library titles, guest names, scores, requests and mic audio travel through Cloudflare. The guest server has no route for original vocal tracks or saved takes. This temporary service depends on Cloudflare availability.
+The host can switch modes live. In both modes, **Record** can capture all active microphones. Tell everyone before recording. Only share recordings you have permission to share. Anyone with the invite can join. The current instrumental, timed lyrics, library titles, guest names, scores, requests and mic audio travel through Cloudflare. Original vocal tracks and local takes stay private. Guess the song shares a short instrumental preview, and Blind replay can share the selected round mix after the host requests playback. This temporary service depends on Cloudflare availability.
 
 ### Party on Wi-Fi
 
 1. On the computer, open **Party → Start room** on a trusted private network. Keep Lumen and the player open. The QR grants access to the current instrumental, lyrics, titles and request queue. Keep it within the group.
 2. Up to six guests scan the QR, enter names, choose colors and request songs. Use **Use joined singers** on the computer before editing parts. This rebuilds the assignments.
 3. For individual live microphones, the phone browser needs trusted HTTPS. Without it the room runs in queue mode and the computer mic still works. Supply a trusted TLS certificate chain and its matching key as `cert.pem` and `key.pem` in `%LOCALAPPDATA%\Lumen`. Set `LUMEN_TLS_HOST` before launch to a certificate hostname resolving to the computer on the phones. Set `LUMEN_LAN_IP` to select a private IPv4 interface if needed. Keep the key private.
-4. With HTTPS, tap **Start mic** on each phone, allow audio capture and keep the page visible. Select **Room singers** in the challenge. The room sends live audio to connected Lumen host players, where it can be scored and recorded. Stop the mics and use **Stop room** when finished.
+4. With HTTPS, tap **Start mic** on each phone, allow audio capture, then tap **Ready to sing** and keep the page visible. Select **Room singers** in the challenge. The room sends live audio to connected Lumen host players, where it can be scored and recorded. Stop the mics and use **Stop room** when finished.
 
 ### Verification
 
@@ -158,6 +174,7 @@ Run `python -m unittest -v` inside the configured environment. For the optional 
 | `ui/index.html` | The converter and library entry point |
 | `analysis_audio.py` | Estimates reference pitch, timbre and energy |
 | `studio.py` | Hosts the local player, library, MP3 conversion and optional party room |
+| `ui/games.js` | Round rules, countdown, quiz, replay and personal controls |
 | `ui/sound.js` | Shared pitch shifting and microphone effects |
 | `ui/language.js` | English and Russian interface strings |
 | `ui/studio.js` | Handles scoring, microphone mixing, recording and visuals |

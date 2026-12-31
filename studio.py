@@ -48,6 +48,8 @@ class Studio:
         self.guests = {}
         self.owner = self.shared = self.chart = self.clock = None
         self.seats = {}
+        self.replay = None
+        self.listeners = set()
         self.site = None
         self.room = None
         self.probe = None
@@ -73,6 +75,7 @@ class Studio:
         app.router.add_get(prefix + "/{song}/{file}", self.media)
         app.router.add_post(prefix + "/control", self.control)
         app.router.add_post(prefix + "/mp3", self.mp3)
+        app.router.add_post(prefix + "/replay", self.share_replay)
         app.router.add_get(prefix + "/live", self.live)
         self.runner = web.AppRunner(app, access_log=None)
         self.loop.run_until_complete(self.runner.setup())
@@ -198,6 +201,39 @@ class Studio:
                 self.queue.append(data["id"])
             elif action == "pop" and self.queue:
                 self.queue.pop(0)
+            elif action == "sample" and data.get("id") in self.songs:
+                page = Path(self.songs[data["id"]])
+                source = page.parent / ("instrumental." + page.stem[-4:-1])
+                sample = await asyncio.to_thread(
+                    subprocess.run,
+                    [
+                        imageio_ffmpeg.get_ffmpeg_exe(),
+                        "-loglevel",
+                        "error",
+                        "-i",
+                        str(source),
+                        "-t",
+                        "8",
+                        "-ac",
+                        "1",
+                        "-b:a",
+                        "96k",
+                        "-f",
+                        "mp3",
+                        "pipe:1",
+                    ],
+                    capture_output=True,
+                    timeout=30,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                )
+                if not sample.stdout or sample.returncode:
+                    raise ValueError("Audio preview unavailable.")
+                return web.json_response(
+                    {
+                        "sample": "data:audio/mpeg;base64,"
+                        + base64.b64encode(sample.stdout).decode()
+                    }
+                )
             elif action == "export":
                 if self.exporting:
                     raise ValueError("An export is already running.")
@@ -212,6 +248,33 @@ class Studio:
         except (OSError, ValueError, RuntimeError) as exc:
             return web.json_response({"error": str(exc)})
         return web.json_response(self.state())
+
+    async def share_replay(self, request):
+        owner = self.owner
+        if (
+            not owner
+            or request.headers.get("Origin") != self.base
+            or request.query.get("song") != self.shared
+            or not request.content_length
+            or request.content_length > 64 * 1024**2
+        ):
+            raise web.HTTPForbidden()
+        data = await request.content.readexactly(request.content_length)
+        if owner is not self.owner or not self.room:
+            raise web.HTTPConflict()
+        key = secrets.token_urlsafe(24)
+        self.replay = (
+            key,
+            data,
+            "audio/mp4" if request.content_type == "audio/mp4" else "audio/webm",
+        )
+        for peer in list(self.listeners):
+            if peer in self.guests and not peer.closed:
+                try:
+                    await peer.send_json({"replay": key})
+                except (RuntimeError, ConnectionError):
+                    pass
+        return web.json_response({"ok": True})
 
     async def mp3(self, request):
         if request.headers.get("Origin") != self.base:
@@ -280,20 +343,37 @@ class Studio:
         if self.owner:
             await self.owner.close(code=4001, message=b"Another player is now hosting")
         self.owner = ws
+        if self.shared != song:
+            for guest in self.guests.values():
+                guest.update(ready=False, confirmed=False)
         self.shared = song
+        self.replay = None
+        self.listeners.clear()
         self.chart = None
         self.clock = None
         try:
-            await ws.send_json({"mode": self.room["mode"]})
+            await ws.send_json(
+                {"mode": self.room["mode"], "settings": self.state()["guests"]}
+            )
             async for msg in ws:
                 if ws is not self.owner or not self.room:
                     break
-                if msg.type == WSMsgType.BINARY and len(msg.data) == 2048:
-                    if self.room["mode"] == "together":
-                        await self.broadcast(bytes([6, 0]) + msg.data)
+                if (
+                    msg.type == WSMsgType.BINARY
+                    and len(msg.data) == 2048
+                    and self.room["mode"] == "together"
+                ):
+                    await self.broadcast(bytes([6, 0]) + msg.data)
                 if msg.type != WSMsgType.TEXT:
                     continue
                 data = json.loads(msg.data)
+                if data.get("capture"):
+                    self.listeners = {
+                        ws for ws, g in self.guests.items() if g.get("confirmed")
+                    }
+                    self.replay = None
+                if "quiz" in data:
+                    await self.broadcast({"quiz": data["quiz"]})
                 if "chart" in data:
                     self.chart = {"chart": data["chart"], "song": song}
                     await self.broadcast(self.chart)
@@ -331,6 +411,38 @@ class Studio:
         token = secrets.token_urlsafe(20)
         app = web.Application()
 
+        pin = f"{secrets.randbelow(100000000):08d}"
+        failures = []
+
+        async def enter(request):
+            now = time.monotonic()
+            failures[:] = [t for t in failures if now - t < 60]
+            if request.method == "POST":
+                if len(failures) >= 10:
+                    raise web.HTTPTooManyRequests(
+                        text="Retry in 60 s / Повторите через минуту"
+                    )
+                data = await request.post()
+                if str(data.get("pin")) == pin:
+                    raise web.HTTPSeeOther(location=f"/{token}/")
+                failures.append(now)
+            if request.method == "POST":
+                raise web.HTTPSeeOther(location="/?retry=1")
+            return web.FileResponse(Path(__file__).with_name("ui") / "enter.html")
+
+        async def listen(request):
+            if not self.replay or request.match_info["key"] != self.replay[0]:
+                raise web.HTTPNotFound()
+            return web.Response(
+                body=self.replay[1],
+                content_type=self.replay[2],
+                headers={"Cache-Control": "private, no-store"},
+            )
+
+        app.router.add_get("/", enter)
+        app.router.add_post("/", enter)
+        app.router.add_get(f"/{token}/listen/{{key}}", listen)
+
         async def join(request):
             return web.FileResponse(
                 Path(__file__).with_name("ui") / "phone.html",
@@ -338,7 +450,9 @@ class Studio:
             )
 
         async def script(request):
-            return web.FileResponse(Path(__file__).with_name("ui") / request.match_info["script"])
+            return web.FileResponse(
+                Path(__file__).with_name("ui") / request.match_info["script"]
+            )
 
         app.router.add_get(f"/{token}/{{script:(?:language|sound)[.]js}}", script)
         app.router.add_get(f"/{token}/", join)
@@ -360,6 +474,8 @@ class Studio:
             qrcode.make(url).save(png, format="PNG")
             self.room = {
                 "online": online,
+                "pin": pin,
+                "address": self.origin,
                 "mode": "blind",
                 "ready": not online,
                 "url": url,
@@ -388,7 +504,7 @@ class Studio:
                         ):
                             self.room["ready"] = True
                             return
-                except (ClientError, asyncio.TimeoutError, OSError):
+                except (TimeoutError, ClientError, OSError):
                     pass
                 await asyncio.sleep(5)
         self.room["failed"] = True
@@ -400,6 +516,8 @@ class Studio:
             self.probe = None
         self.room = None
         self.seats.clear()
+        self.replay = None
+        self.listeners.clear()
         if self.owner:
             await self.owner.close(code=4000)
         await asyncio.gather(
@@ -487,10 +605,45 @@ class Studio:
                         if self.clock:
                             await ws.send_json(self.clock)
                     if "name" in guest:
+                        if type(data.get("pingMs")) is int:
+                            guest["ping"] = max(0, min(data["pingMs"], 9999))
+                        if type(data.get("offset")) is int:
+                            guest["offset"] = max(-300, min(data["offset"], 300))
+                        if type(data.get("avatar")) is int:
+                            guest["avatar"] = data["avatar"] % 6
+                        if data.get("fx") in (
+                            "room",
+                            "clean",
+                            "chip",
+                            "robot",
+                            "echo",
+                            "giant",
+                        ):
+                            guest["fx"] = data["fx"]
+                            if self.owner and not self.owner.closed:
+                                await self.owner.send_json(
+                                    {"settings": self.state()["guests"]}
+                                )
+                        if (
+                            type(data.get("answer")) is int
+                            and self.owner
+                            and not self.owner.closed
+                        ):
+                            await self.owner.send_json(
+                                {"vote": slot, "answer": data["answer"]}
+                            )
                         if "ready" in data:
                             guest["ready"] = bool(data["ready"])
+                        if "confirmed" in data:
+                            guest["confirmed"] = bool(
+                                data["confirmed"]
+                                and guest.get("mic")
+                                and guest.get("ready")
+                            )
                         if "mic" in data:
                             guest["mic"] = bool(data["mic"])
+                            if not guest["mic"]:
+                                guest["confirmed"] = False
                         if (
                             isinstance(data.get("add"), str)
                             and data["add"] in self.songs
@@ -514,6 +667,7 @@ class Studio:
                             bytes([slot, 0]) + msg.data[8:], exclude=ws
                         )
         finally:
+            self.listeners.discard(ws)
             removed = self.guests.pop(ws, None)
             if removed and self.room and "name" in guest and ws.close_code != 4002:
                 self.seats[seat] = (slot, time.monotonic() + 30)

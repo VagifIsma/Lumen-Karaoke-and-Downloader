@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Lumen · PIN</title>
+  <style>
+    body {
+      background: radial-gradient(ellipse at 25% 0, #185363, #0a1224 70%);
+      color: white;
+      display: grid;
+      place-items: center;
+      min-height: 96vh;
+      font: 17px system-ui;
+    }
+    form {
+      background: #0a1625;
+      padding: 28px;
+      border: 1px solid #ffffff30;
+      border-radius: 24px;
+      max-width: 78vw;
+    }
+    b {
+      letter-spacing: 0.24em;
+      color: #84f5d9;
+    }
+    input,
+    button {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 14px;
+      border: none;
+      border-radius: 16px;
+      font: inherit;
+    }
+    input {
+      letter-spacing: 0.32em;
+      text-align: center;
+      font-size: 24px;
+      background: #173249;
+      color: white;
+    }
+    button {
+      background: #84f5d9;
+      font-weight: bold;
+      margin-top: 16px;
+      cursor: pointer;
+    }
+  </style>
+  <form method="post">
+    <b>LUMEN / PARTY</b>
+    <p>Room PIN · Код комнаты</p>
+    <input
+      name="pin"
+      inputmode="numeric"
+      pattern="[0-9]{8}"
+      maxlength="8"
+      required
+      placeholder="00000000"
+      autofocus
+    />
+    <button>Join · Войти</button>
+  </form>
+  <script>
+    if (location.search) document.querySelector("p").textContent = "Retry · Проверьте код";
+  </script>
+</html>

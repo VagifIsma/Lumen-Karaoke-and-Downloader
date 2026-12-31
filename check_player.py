@@ -32,19 +32,24 @@ def check(browser, root, server):
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto(Path("ui/index.html").resolve().as_uri())
     page.click("#language")
-    assert page.evaluate('document.documentElement.lang==="ru" && document.querySelector("#library").textContent.includes("\u0411")')
+    assert page.evaluate(
+        'document.documentElement.lang==="ru" && document.querySelector("#library").textContent.includes("\u0411")'
+    )
     page.click("#language")
     page.goto(url)
     page.wait_for_function("audio.readyState>=2 && !!roomState")
     page.click("#language")
     page.click("#sound")
-    assert page.evaluate("document.documentElement.lang==='ru' && $('#heading').textContent !== 'Sound & FX'")
+    assert page.evaluate(
+        "document.documentElement.lang==='ru' && $('#heading').textContent !== 'Sound & FX'"
+    )
     for fx in ("chip", "giant", "echo", "robot", "clean"):
         page.select_option("#fx", fx)
     page.click("#dismiss")
     page.click("#language")
     for steps in (-6, 0, 6):
-        measured = page.evaluate("""async steps => {
+        measured = page.evaluate(
+            """async steps => {
             const c = new OfflineAudioContext(1,48000,48000);
             const tone = c.createOscillator();
             tone.frequency.value = 220;
@@ -52,9 +57,11 @@ def check(browser, root, server):
             tone.start();
             const data = (await c.startRendering()).getChannelData(0);
             return frequency(data.slice(24000,28096),48000);
-        }""", steps)
+        }""",
+            steps,
+        )
         expected = 220 * 2 ** (steps / 12)
-        assert abs(measured - expected) < .02 * expected, (steps, measured)
+        assert abs(measured - expected) < 0.02 * expected, (steps, measured)
     for rate in (44100, 48000):
         for tone in (70, 85, 110, 160, 220, 330, 440, 560, 780):
             hz = page.evaluate(
@@ -66,6 +73,46 @@ def check(browser, root, server):
     assert page.evaluate(
         "frequency(new Float32Array(4096),48000)===0 && grade(440,220)===3 && grade(0,220)===0"
     )
+    page.evaluate("count=2;sections=[{at:0,role:0},{at:1,role:1}];applyParts()")
+    for mode in ("chaos", "memory", "roulette", "sudden", "battle"):
+        page.click("#battle")
+        if mode == "memory":
+            page.click("#dismiss")
+            page.click("#language")
+            page.click("#battle")
+            assert (
+                page.locator('#gameMode option[value="memory"]').inner_text()
+                != "Memory"
+            )
+            page.click("#dismiss")
+            page.click("#language")
+            page.click("#battle")
+        page.select_option("#gameMode", mode)
+        page.get_by_text("Computer mic", exact=True).click()
+        page.wait_for_function("!!challenge && !starting")
+        page.evaluate("audio.pause()")
+        assert page.evaluate("!$('#lane').hidden")
+        if mode == "chaos":
+            assert page.evaluate(
+                "()=>{const a=liveEffects()[6]; audio.currentTime=3;return a!=='clean'}"
+            )
+        if mode == "memory":
+            assert page.evaluate("rows[0].phrase.textContent.includes('•')")
+        if mode == "roulette":
+            assert page.evaluate("sections[0].role!==sections[1].role")
+        if mode == "sudden":
+            assert page.evaluate("""()=>{ const p=challenge.players[0];p.seen.clear();p.misses=0;
+                for(let i=0;i<10;i++)scoreSample(0,(i+.1)/10,()=>0);
+                return p.out && rank(p)==='OUT'; }""")
+        page.click("#battle")
+        if mode == "battle":
+            assert page.evaluate("board.includes('🔵')")
+        page.click("#dismiss")
+        assert page.evaluate(
+            "rows[0].phrase.textContent.includes('First') && sections[0].role===0"
+        )
+    print("Chaos, memory, roulette, elimination and teams passed")
+    page.evaluate("count=1;arrange();applyParts()")
     page.click("#battle")
     page.get_by_text("Computer mic", exact=True).click()
     page.wait_for_function("!!challenge")
@@ -106,7 +153,7 @@ def check(browser, root, server):
         phone.goto(server.room["url"])
         phone.fill("#name", "Guest")
         phone.click("#join")
-        phone.click("summary")
+        phone.locator("summary").last.click()
         phone.click("#add")
         phone.click("#mic")
         page.wait_for_function("hasPhones()")
@@ -120,7 +167,9 @@ def check(browser, root, server):
     other.mkdir()
     (other / "instrumental.wav").write_bytes((root / "instrumental.wav").read_bytes())
     page2 = write_player(other, "wav", [[0, 1, "Test."]])
-    url2 = asyncio.run_coroutine_threadsafe(server.register(page2), server.loop).result(5)
+    url2 = asyncio.run_coroutine_threadsafe(server.register(page2), server.loop).result(
+        5
+    )
     page.click("#libraryBtn")
     page.get_by_text("Random song", exact=True).click()
     page.wait_for_url(url2 + "#play")

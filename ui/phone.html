@@ -147,8 +147,42 @@
     [hidden] {
       display: none !important;
     }
+    .mixRow {
+      display: grid;
+      grid-template-columns: minmax(60px, 1fr) 1fr 44px;
+      align-items: center;
+      gap: 8px;
+      text-align: left;
+      overflow-wrap: anywhere;
+    }
+    .mixRow button {
+      padding: 7px;
+      width: 40px;
+    }
+    .mixRow input {
+      padding: 0;
+      width: 100%;
+      accent-color: #8cf9dd;
+    }
+    #lane {
+      width: 100%;
+      height: clamp(70px, 12vh, 122px);
+      border-radius: 14px;
+      margin: 5px auto;
+      max-width: 1024px;
+    }
+    #countdown {
+      color: #8effe1;
+      font: bold 34px system-ui;
+    }
+    #countdown:empty {
+      display: none;
+    }
   </style>
-  <header><button id="language" style="width:auto;padding:5px 10px">RU</button> LUMEN / PARTY <span id="mode">Connecting</span></header>
+  <header>
+    <button id="language" style="width: auto; padding: 5px 10px">RU</button> LUMEN / PARTY
+    <span id="mode">Connecting</span>
+  </header>
   <p id="note" role="status">Finding your room…</p>
   <div id="lobby">
     <h1>Join the stage</h1>
@@ -165,9 +199,12 @@
         <option>Lime</option>
       </select>
     </nav>
+    <select id="avatar" aria-label="Avatar"></select>
     <button id="join" disabled>Join room</button>
   </div>
   <div id="tools" hidden>
+    <div id="countdown"></div>
+    <canvas id="lane" hidden width="960" height="144"></canvas>
     <main>
       <h2 id="track">Waiting for your host</h2>
       <div id="role"></div>
@@ -178,8 +215,23 @@
       <button id="unlock" hidden>Tap to hear the song</button>
       <div id="board"></div>
     </main>
-    <small id="slot"></small>
+    <section id="quiz" hidden></section>
+    <audio id="replay" controls hidden style="width: 100%"></audio>
+    <small id="ping"></small> · <small id="slot"></small>
     <button id="mic">Start mic</button>
+    <meter min="0" max="1" id="level" style="width: 100%"></meter>
+    <small>Start mic, wait for the song to load, then tap Ready to sing.</small>
+    <button id="ready" disabled>Ready to sing</button>
+    <details>
+      <summary>My sound</summary>
+      <label>Voice effect<select id="myFx"></select></label>
+      <label
+        >Mic offset <output id="offsetLabel">0 ms</output
+        ><input id="offset" type="range" min="-300" max="300" step="10" value="0"
+      /></label>
+      <label>Mic gain<input id="strength" type="range" min="0" max="200" value="100" /></label>
+      <div id="mixers"></div>
+    </details>
     <small id="privacy"
       >The host can record your mic in both modes. Together shares it with other singers. Blind mutes live
       voices for everyone. Online rooms relay audio through Cloudflare. Use headphones.</small
@@ -199,7 +251,11 @@
   <script>
     const $ = (s) => document.querySelector(s),
       backing = $("#backing");
-    let shiftBacking, voices, lastReply, retries = 0, reloadTimer;
+    let shiftBacking,
+      voices,
+      lastReply,
+      retries = 0,
+      reloadTimer;
     let ws,
       ctx,
       stream,
@@ -220,6 +276,84 @@
       cursor = -1,
       needsTap = false;
     const nextPacket = new Map();
+    let confirmed = false,
+      mixerKey = "",
+      trace = [],
+      challengeId;
+    const channels = new Map(),
+      volumes = {};
+    avatars.forEach((icon, i) => $("#avatar").add(new Option(icon, i)));
+    presets.forEach(([id, title]) => $("#myFx").add(new Option(title, id)));
+    function settings() {
+      $("#offsetLabel").textContent = $("#offset").value + " ms";
+      send({ fx: $("#myFx").value, avatar: $("#avatar").selectedIndex, offset: Number($("#offset").value) });
+    }
+    $("#myFx").onchange = $("#offset").onchange = settings;
+    function loaded() {
+      if (backing.readyState < 3) return false;
+      if (clock?.playing || backing.readyState === 4) return true;
+      for (let i = 0; i < backing.buffered.length; i++)
+        if (
+          backing.buffered.start(i) < 0.1 &&
+          backing.buffered.end(i) >= Math.min(3, backing.duration - 0.05)
+        )
+          return true;
+      return false;
+    }
+    function ready(value) {
+      if (value && !loaded()) return note("Loading song");
+      confirmed = value;
+      $("#ready").textContent = value ? "Ready ✓" : "Ready to sing";
+      $("#ready").classList.toggle("on", value);
+      send({ confirmed: value, ready: loaded() });
+    }
+    $("#ready").onclick = () => ready(!confirmed);
+    function updateChannels() {
+      const singers = clock.singers || [];
+      const key = JSON.stringify(singers);
+      if (key !== mixerKey) {
+        mixerKey = key;
+        personalMix(
+          $("#mixers"),
+          singers.filter(([id]) => id !== slot),
+          volumes,
+          (id) => {
+            if (channels.has(id)) channels.get(id).gain.gain.value = volumes[id] / 100;
+          },
+        );
+      }
+      for (const [id, channel] of channels) channel.fx.select(clock.effects?.[id] || clock.effect);
+    }
+    function quiz(data) {
+      const box = $("#quiz");
+      box.hidden = !data;
+      if (!data) {
+        box.replaceChildren();
+        return;
+      }
+      if (data.result) {
+        box.textContent = data.result;
+        return;
+      }
+      const player = document.createElement("audio");
+      player.src = data.sample;
+      player.controls = true;
+      player.style.width = "100%";
+      box.replaceChildren(player);
+      player.play().catch(() => {});
+      data.choices.forEach((name, index) => {
+        const btn = document.createElement("button");
+        btn.textContent = name;
+        btn.translate = false;
+        btn.onclick = () => {
+          send({ answer: index });
+          box.querySelectorAll("button").forEach((el) => (el.disabled = true));
+          btn.classList.add("on");
+        };
+        box.append(btn);
+      });
+      box.scrollIntoView();
+    }
     function send(data) {
       if (ws?.readyState === 1) ws.send(JSON.stringify(data));
     }
@@ -246,7 +380,7 @@
         shiftBacking(clock?.key || 0);
         monitor = ctx.createGain();
         monitor.connect(ctx.destination);
-        voices = voiceBus(ctx, monitor);
+
         setMode(mode);
       }
       await ctx.resume();
@@ -280,13 +414,24 @@
           lastReply = performance.now();
           const now = performance.now() / 1000,
             rtt = now - d.pong;
+          const pingMs = Math.round(rtt * 1000);
+          $("#ping").textContent = pingMs + " ms";
+          send({ pingMs });
           if (rtt <= best * 1.2) {
             offset = d.stamp - (d.pong + now) / 2;
             best = Math.min(best, rtt);
           } else {
-            best += .015;
+            best += 0.015;
           }
           return;
+        }
+        if ("quiz" in d) quiz(d.quiz);
+        if (d.replay) {
+          const player = $("#replay");
+          player.src = "listen/" + encodeURIComponent(d.replay);
+          player.hidden = false;
+          player.play().catch(() => {});
+          player.scrollIntoView();
         }
         if (d.mode) setMode(d.mode);
         if (d.songs) {
@@ -308,6 +453,7 @@
           joined = true;
           $("#tools").hidden = false;
           $("#lobby").hidden = true;
+          settings();
           note("Connected · " + profile.name);
           if (!navigator.mediaDevices?.getUserMedia) {
             $("#mic").disabled = true;
@@ -321,8 +467,11 @@
           cursor = -1;
           $("#track").textContent = chart.title;
           if (changed || backing.error || backing.readyState < 1) {
+            $("#replay").pause();
+            $("#replay").hidden = true;
             clearTimeout(reloadTimer);
             retries = 0;
+            ready(false);
             clock = null;
             backing.pause();
             backing.src = "track/" + encodeURIComponent(d.song);
@@ -334,12 +483,23 @@
         if (d.clock) {
           clock = { ...d.clock, stamp: d.stamp, received: performance.now() / 1000 };
           shiftBacking?.(clock.key || 0);
-          voices?.select(clock.effect || "clean");
+          updateChannels();
+          if (challengeId !== clock.round) {
+            trace = [];
+            cursor = -1;
+            challengeId = clock.round;
+          }
+          $("#lane").hidden = !clock.round;
+          $("#countdown").textContent = clock.countdown || "";
+          $("#ready").disabled = !stream || !!clock.round || !loaded();
+          if (clock.round && !clock.countdown && confirmed) ready(false);
           $("#board").textContent = clock.board || "";
           $("#recording").textContent = clock.recording ? "● Host recording" : "";
           sync();
         }
         if (d.offline) {
+          $("#lane").hidden = true;
+          $("#countdown").textContent = "";
           backing.pause();
           clock = null;
           note("Host is switching songs or disconnected.");
@@ -376,7 +536,15 @@
       );
       const packet = ctx.createBufferSource();
       packet.buffer = buffer;
-      packet.connect(voices.input);
+      if (!channels.has(from)) {
+        const gain = ctx.createGain();
+        gain.gain.value = (volumes[from] ?? 75) / 100;
+        gain.connect(monitor);
+        channels.set(from, { gain, fx: voiceBus(ctx, gain) });
+      }
+      const channel = channels.get(from);
+      channel.fx.select(clock?.effects?.[from] || clock?.effect);
+      packet.connect(channel.fx.input);
       packet.start(time);
       nextPacket.set(from, time + buffer.duration);
     }
@@ -416,17 +584,24 @@
           )
       )
         n++;
+      if (clock?.round && chart.notes)
+        pitchLane($("#lane"), chart.notes, backing.currentTime, clock.key, [{ trace, color: "#75ffcf" }]);
+      const memory = clock?.game === "memory";
       const line = rows[n],
         next = rows[n + 1];
       if (cursor !== n) {
         cursor = n;
         $("#phrase").replaceChildren();
-        for (const w of line.words) {
+        for (const [j, w] of line.words.entries()) {
           const span = document.createElement("span");
-          span.textContent = w.text;
+          span.textContent = memory ? masked(w.text, n, j) : w.text;
           $("#phrase").append(span, " ");
         }
-        $("#next").textContent = next ? next.name + " · " + next.words.map((w) => w.text).join(" ") : "";
+        $("#next").textContent = next
+          ? next.name +
+            " · " +
+            next.words.map((w, j) => (memory ? masked(w.text, n + 1, j) : w.text)).join(" ")
+          : "";
         $("#next").style.color = next?.color || "";
         $("#role").style.color = line.color;
         $("#role").textContent = line.name + (line.who === slot || line.who === -1 ? " · Your turn" : "");
@@ -448,10 +623,10 @@
               : "Playing · " + Math.floor(backing.currentTime) + " s"
             : "Waiting for host";
     }
-    backing.oncanplay = () => {
+    backing.oncanplaythrough = backing.oncanplay = () => {
       retries = 0;
       clearTimeout(reloadTimer);
-      send({ ready: true });
+      send({ ready: loaded() });
       sync();
     };
     backing.onwaiting = () => send({ ready: false });
@@ -463,12 +638,15 @@
         note("Backing unavailable. Reconnect to the room.");
         return;
       }
-      reloadTimer = setTimeout(() => {
-        if (joined && chart && !stopped && (backing.error || backing.readyState < 2)) {
-          retries++;
-          backing.load();
-        }
-      }, 1200 * 2 ** retries);
+      reloadTimer = setTimeout(
+        () => {
+          if (joined && chart && !stopped && (backing.error || backing.readyState < 2)) {
+            retries++;
+            backing.load();
+          }
+        },
+        1200 * 2 ** retries,
+      );
     }
     backing.onerror = retryTrack;
     backing.onstalled = retryTrack;
@@ -488,6 +666,9 @@
     };
     $("#add").onclick = () => send({ add: $("#songs").value });
     function stopMic() {
+      ready(false);
+      $("#ready").disabled = true;
+      $("#level").value = 0;
       capture?.disconnect();
       capture = null;
       stream?.getTracks().forEach((t) => t.stop());
@@ -512,19 +693,31 @@
           return;
         }
         const src = ctx.createMediaStreamSource(stream);
-        let phase = 0, cursor = 0;
+        let phase = 0,
+          cursor = 0;
         const packet = new ArrayBuffer(2056);
         const samples = new Int16Array(packet, 8);
         capture = ctx.createScriptProcessor(2048, 1, 1);
         capture.onaudioprocess = (e) => {
           if (ws.readyState !== 1 || ws.bufferedAmount > 8192 || !joined) return;
-          for (const sample of e.inputBuffer.getChannelData(0)) {
+          const gain = Number($("#strength").value) / 100;
+          for (const raw of e.inputBuffer.getChannelData(0)) {
+            const sample = raw * gain;
             phase += 16000;
             if (phase < ctx.sampleRate) continue;
             phase -= ctx.sampleRate;
             samples[cursor++] = Math.max(-1, Math.min(1, sample)) * 32767;
             if (cursor === samples.length) {
-              const t = backing.currentTime - .032 * backing.playbackRate;
+              const floats = Float32Array.from(samples, (x) => x / 32768);
+              $("#level").value = Math.max(...floats.map(Math.abs));
+              const t =
+                backing.currentTime - (0.032 + Number($("#offset").value) / 1000) * backing.playbackRate;
+              if (clock?.round && chart?.notes && !backing.paused) {
+                const n = Math.floor(t * 10),
+                  hz = frequency(floats, 16000),
+                  ref = chart.notes[n] * 2 ** (clock.key / 12);
+                traceNote(trace, n, hz, ref, ref && grade(hz, ref) === 3);
+              }
               new DataView(packet).setFloat64(0, backing.paused ? -1 : t, true);
               ws.send(packet);
               cursor = 0;
@@ -536,6 +729,7 @@
         $("#mic").textContent = "● Live · Stop mic";
         $("#mic").classList.add("on");
         send({ mic: true });
+        $("#ready").disabled = !loaded() || !!clock?.round;
       } catch (e) {
         stopMic();
         note(e.message);

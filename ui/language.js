@@ -32,6 +32,44 @@ Keep the matching vocals file beside the instrumental.|Поместите фай
 Keep the instrumental file beside this page.|Поместите минусовку рядом с этой страницей.
 No reference pitches. Regenerate the song with Sing along.|Нет эталонных нот. Заново создайте песню через «Петь с текстом».
 Browser storage unavailable. Changes apply to this session.|Хранилище недоступно. Изменения действуют до закрытия страницы.
+Classic|Классика
+Chaos|Хаос
+Team battle|Битва команд
+Memory|По памяти
+Sudden death|На выбывание
+Roulette|Рулетка
+Blind replay|Вслепую с повтором
+Guess the song|Угадай песню
+Reveal answer|Показать ответ
+Play mix for participants|Включить микс участникам
+Sing your assigned parts.|Пойте свои партии.
+Voice effects change every 15 seconds. Use Together or record a mix.|Эффект голоса меняется каждые 15 секунд. Выберите «Вместе» или запишите микс.
+Odd seats vs even seats. Highest team average wins.|Нечётные места против чётных. Побеждает команда с лучшей средней точностью.
+Every third word is hidden.|Каждое третье слово скрыто.
+Ten missed notes in a row knock you out.|После десяти промахов подряд участник выбывает.
+Random handoffs at section boundaries. Watch the next singer.|Партии переходят случайному участнику. Следите, кто поёт дальше.
+Record the mix in Blind. Ask everyone before recording and sharing the replay.|Запись микса в режиме «Вслепую». Сначала получите согласие всех на запись и общий повтор.
+Room default|Как в комнате
+My sound|Мой звук
+My effect|Мой эффект
+Mic offset|Задержка микрофона
+Mic gain|Усиление микрофона
+Test microphone|Проверить микрофон
+Avatar|Аватар
+Ready to sing|Я готов петь
+Ready ✓|Готов ✓
+Choose two or more singers.|Выберите минимум двух участников.
+Choose Room singers for this mode.|В этом режиме выберите «Участники комнаты».
+Check microphones and reconnect before starting.|Проверьте микрофоны и подключение перед стартом.
+Replay unavailable. Save the mix locally.|Повтор недоступен. Сохраните микс на компьютере.
+Loading…|Загрузка…
+Start mic, wait for the song to load, then tap Ready to sing.|Включите микрофон, дождитесь загрузки песни и нажмите «Я готов петь».
+Press Ready to sing on each device, then use Party → Use joined singers.|На каждом устройстве нажмите «Я готов петь», затем выберите «Комната → Распределить партии».
+Loading song|Загрузка песни
+Signalled ready|Готов петь
+Play the mix only with permission. Connected singers at the start receive a temporary copy.|Включайте повтор только с разрешения. Участники, подключённые на старте, получат временную копию.
+No survivors|Все выбыли
+★ Perfect · ◆ Great · ● Good · ✕ Miss|★ Идеально · ◆ Отлично · ● Хорошо · ✕ Мимо
 for Windows|для Windows
 Minimize|Свернуть
 Close|Закрыть

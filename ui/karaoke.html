@@ -87,6 +87,17 @@ h1{font-size:clamp(18px,2.5vw,30px);margin:6px}
 #panel button[aria-pressed=true],#roomBadge{background:#85fad7;color:#071627}
 #autoClip{width:auto;accent-color:#87ffdb;margin-right:10px;cursor:pointer}
 #content video{display:block;margin:auto;max-height:40vh}
+.mixRow{display:grid;grid-template-columns:minmax(60px,1fr) 1fr 44px;align-items:center;gap:8px;text-align:left;overflow-wrap:anywhere}
+.mixRow button{padding:7px;width:40px}
+.mixRow input{padding:0;width:100%;accent-color:#8cf9dd}
+#lane{width:100%;height:clamp(70px,12vh,122px);border-radius:14px;margin:5px auto;max-width:1024px}
+#countdown{color:#8effe1;font:bold 34px system-ui}
+#countdown:empty{display:none}
+#gameMode{width:100%;padding:12px 20px;font-weight:700;font-size:18px;color:#95ffda;background:#112837}
+.modeHint{background:#172d42;border-radius:14px;padding:12px;margin:10px 0}
+#points{font-size:14px;max-width:100%;overflow-wrap:anywhere}
+#content meter{accent-color:#91ffe0}
+@media(max-height:800px){body:has(#lane:not([hidden])){padding:10px 3vw}body:has(#lane:not([hidden])) main{min-height:205px;--step:72px}}
 </style>
 <div id="scene"><video muted playsinline loop hidden></video><img alt="" hidden></div>
 <canvas id="meter"></canvas>
@@ -102,6 +113,7 @@ h1{font-size:clamp(18px,2.5vw,30px);margin:6px}
 </header>
 <h1><!--song--></h1>
 <div id="hud"><span id="gameNote"></span><span id="points"></span></div>
+<div id="countdown"></div><canvas id="lane" hidden width="960" height="144"></canvas>
 <main><div id="ball" hidden></div></main>
 <footer>
 <div id="status">Press play to begin</div>
@@ -390,5 +402,6 @@ draw();
 /*language*/
 /*sound*/
 /*studio*/
+/*games*/
 </script>
 </html>
