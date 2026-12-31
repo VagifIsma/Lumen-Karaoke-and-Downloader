@@ -69,7 +69,9 @@ def transcribe(vocals):
 def render_player(folder, fmt, words, features=None):
     template = Path(__file__).with_name("ui").joinpath("karaoke.html").read_text(encoding="utf8")
     title = folder.name.removesuffix(" (karaoke)")
-    template = template.replace("/*studio*/", Path(__file__).with_name("ui").joinpath("studio.js").read_text(encoding="utf8"))
+    for script in ("language", "sound", "studio"):
+        js = Path(__file__).with_name("ui").joinpath(script + ".js").read_text(encoding="utf8")
+        template = template.replace(f"/*{script}*/", js)
     return (template.replace("vocals.mp3", f"vocals.{fmt}")
             .replace("/*features*/{}", json.dumps(features or {}).replace("<", r"\u003c"))
             .replace("instrumental.mp3", f"instrumental.{fmt}")

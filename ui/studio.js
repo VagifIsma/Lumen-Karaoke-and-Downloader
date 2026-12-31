@@ -23,7 +23,7 @@ function show(title) {
   if (!panel.open) panel.showModal();
 }
 $("#dismiss").onclick = () => panel.close();
-panel.onclose = () => content.querySelectorAll("audio").forEach((el) => el.pause());
+panel.onclose = () => content.querySelectorAll("audio,video").forEach((el) => el.pause());
 function initAudio() {
   if (!ctx) {
     ctx = new AudioContext();
@@ -33,7 +33,15 @@ function initAudio() {
     master.fftSize = 512;
     if (hosted) {
       const source = ctx.createMediaElementSource(audio);
-      source.connect(master);
+      shiftMusic = pitchBus(ctx, source, master);
+      shiftGuide = pitchBus(ctx, ctx.createMediaElementSource(vocal), ctx.destination);
+      shiftMusic(0);
+      shiftGuide(0);
+      recordedFx = voiceBus(ctx, mix);
+      monitorOutput = ctx.createGain();
+      monitorOutput.gain.value = voiceMode === "together" ? 1 : 0;
+      monitorOutput.connect(ctx.destination);
+      monitorFx = voiceBus(ctx, monitorOutput);
       master.connect(ctx.destination);
       master.connect(mix);
     }
@@ -47,7 +55,7 @@ function inputNode(source) {
   meter.connect(dry);
   const compressor = ctx.createDynamicsCompressor();
   compressor.threshold.value = -10;
-  meter.connect(compressor).connect(mix);
+  meter.connect(compressor).connect(recordedFx?.input || mix);
   return meter;
 }
 async function localMic() {
@@ -93,10 +101,11 @@ function listTakes() {
   if (!takes.length) element("small", content, "Press Record to start a take.");
   for (const take of takes.slice().reverse()) {
     element("h3", content, take.title);
-    const player = element("audio", content);
+    const player = element(take.video ? "video" : "audio", content);
+    player.style.maxWidth = "100%";
     player.controls = true;
     player.onplay = () =>
-      content.querySelectorAll("audio").forEach((other) => {
+      content.querySelectorAll("audio,video").forEach((other) => {
         if (other !== player) other.pause();
       });
     player.src = take.url;
@@ -106,7 +115,7 @@ function listTakes() {
       take.saved = true;
     };
     save.download = $("h1").textContent + " - " + take.title + "." + take.ext;
-    if (hosted) {
+    if (hosted && !take.video) {
       const mp3 = button(content, "Save MP3", async () => {
         mp3.disabled = true;
         mp3.textContent = "Converting…";
@@ -129,7 +138,7 @@ function listTakes() {
       });
     }
     button(content, "Discard", () => {
-      if (!take.saved && !confirm("Discard this unsaved take?")) return;
+      if (!take.saved && !confirm(document.documentElement.lang === "ru" ? "Удалить несохранённую запись?" : "Discard this unsaved take?")) return;
       player.pause();
       URL.revokeObjectURL(take.url);
       takes.splice(takes.indexOf(take), 1);
@@ -142,8 +151,8 @@ $("#takes").onclick = () => {
   audio.pause();
   listTakes();
 };
-function recorder(stream, title) {
-  const rec = new MediaRecorder(stream),
+function recorder(stream, title, video = false) {
+  const rec = new MediaRecorder(stream, video ? {videoBitsPerSecond: 1800000} : {}),
     chunks = [];
   rec.ondataavailable = (e) => {
     if (e.data.size) chunks.push(e.data);
@@ -157,7 +166,8 @@ function recorder(stream, title) {
           takes.push({
             title,
             url: URL.createObjectURL(blob),
-            ext: type.includes("mp4") ? "m4a" : type.includes("ogg") ? "ogg" : "webm",
+            video,
+            ext: type.includes("mp4") ? (video ? "mp4" : "m4a") : type.includes("ogg") ? "ogg" : "webm",
           });
         }
         resolve();
@@ -172,7 +182,7 @@ async function stopTake() {
   $("#record").disabled = true;
   for (const r of active) if (r.state !== "inactive") r.stop();
   release();
-  await Promise.all(active.map((r) => r.finished));
+  await Promise.all(active.filter(r => r.started).map((r) => r.finished));
   $("#record").disabled = false;
   $("#record").classList.remove("live");
   $("#record").textContent = "● Record";
@@ -183,7 +193,7 @@ async function stopTake() {
   }
 }
 let takeNumber = 0;
-async function startTake(local) {
+async function startTake(local, clip = false) {
   panel.close();
   $("#record").disabled = true;
   try {
@@ -193,7 +203,21 @@ async function startTake(local) {
     const title = "Take " + ++takeNumber;
     recorders = [recorder(dry.stream, title + " · Voices")];
     if (hosted) recorders.push(recorder(mix.stream, title + " · Mix"));
-    for (const r of recorders) r.start(1000);
+    if (clip && hosted) {
+      try { recorders.push(clipRecorder(title)); }
+      catch { notify("Video unavailable. Recording audio only."); }
+    }
+    for (const r of recorders) {
+      try {
+        r.start(1000);
+        r.started = true;
+      } catch (error) {
+        const tracks = r.stream.getVideoTracks();
+        if (!tracks.length) throw error;
+        tracks.forEach(track => track.stop());
+        notify("Video unavailable. Recording audio only.");
+      }
+    }
     $("#record").classList.add("live");
     $("#record").textContent = "■ Stop recording";
     await audio.play();
@@ -213,8 +237,9 @@ $("#record").onclick = () => {
     content,
     "Use headphones. Recording follows playback, including all live phone mics. Tell everyone before recording.",
   );
-  button(content, "Record with computer mic", () => startTake(true));
-  if (hasPhones()) button(content, "Phone mics only", () => startTake(false));
+  const clip = hosted && clipOption();
+  button(content, "Record with computer mic", () => startTake(true, clip.checked));
+  if (hasPhones()) button(content, "Phone mics only", () => startTake(false, clip.checked));
 };
 for (const event of ["pause", "playing"])
   audio.addEventListener(event, () => {
@@ -283,7 +308,7 @@ function scoreSample(i, t, measure) {
   );
   if (n < 0 || (rows[n].who !== -1 && rows[n].who !== i)) return;
   p.seen.add(index);
-  const g = grade(measure(), ref);
+  const g = grade(measure(), ref * 2 ** (transpose / 12));
   p.total++;
   p.hits += g;
   p.combo = g ? p.combo + 1 : 0;
@@ -328,7 +353,11 @@ async function playGame(phones) {
     $("#parts").disabled = true;
     $("#battle").textContent = "Finish round";
     audio.currentTime = 0;
-    await audio.play();
+    if (phones && $("#autoClip")?.checked) {
+      challenge.clip = true;
+      await startTake(false, true);
+      if (!recorders) throw Error("Could not start recording.");
+    } else await audio.play();
   } catch (e) {
     challenge = null;
     release();
@@ -380,10 +409,11 @@ function results() {
   if (takes.length) button(content, "Listen & save", listTakes);
   if (roomState?.queue.length) button(content, "Queue", library);
 }
-$("#battle").onclick = () => {
+$("#battle").onclick = async () => {
   if (challenge) {
     audio.pause();
-    results();
+    if (challenge.clip) await stopTake();
+    if (challenge) results();
     return;
   }
   if (!features.notes?.some(Boolean))
@@ -400,6 +430,7 @@ $("#battle").onclick = () => {
     content,
     "A shared mic scores the same sound for everyone on Together lines. Phone mode gives each singer a separate input.",
   );
+  if (hasPhones()) clipOption();
   const actions = element("p", content);
   button(actions, "Computer mic", () => playGame(false));
   if (hasPhones())
@@ -539,9 +570,17 @@ async function library() {
     const state = await control("list");
     show("Karaoke library");
     element("small", content, "Open a song or build a queue. Save your takes before switching.");
+    const other = Object.keys(state.songs).filter(id => id !== songId);
+    const random = button(content, "Random song", () => {
+      if (recorders || challenge) return notify("Finish recording or the round first.");
+      if (takes.some(t => !t.saved)) return listTakes();
+      location.href = "../" + other[Math.floor(Math.random()*other.length)] + "/#play";
+    });
+    random.disabled = !other.length;
+    if (!other.length) element("small", content, "Add another song to shuffle.");
     if (state.queue.length) {
       element("h3", content, "Up next");
-      for (const id of state.queue) element("p", content, state.songs[id]);
+      for (const id of state.queue) element("p", content, state.songs[id]).translate = false;
       button(content, "Play next", async () => {
         if (recorders) {
           notify("Stop recording first.");
@@ -560,7 +599,7 @@ async function library() {
     for (const [id, title] of Object.entries(state.songs)) {
       const group = element("div", content);
       group.className = "group";
-      element("p", group, title);
+      element("p", group, title).translate = false;
       button(group, id === songId ? "Current" : "Open", () => {
         if (id !== songId) location.href = "../" + id + "/";
       });
@@ -628,6 +667,8 @@ function publishClock() {
     clock: {
       pos: audio.currentTime,
       rate: audio.playbackRate,
+      key: transpose,
+      effect,
       delay,
       playing: !audio.paused && !audio.ended && audio.readyState >= 3,
       recording: !!recorders,
@@ -640,6 +681,7 @@ for (const event of ["playing", "pause", "seeked", "ended", "ratechange", "waiti
 setInterval(publishClock, 500);
 function updateMode(value) {
   voiceMode = value;
+  if (monitorOutput) monitorOutput.gain.value = value === "together" ? 1 : 0;
   for (const input of remote.values()) input.monitor.gain.value = value === "together" ? 0.75 : 0;
   const badge = $("#roomBadge");
   badge.hidden = !sending;
@@ -711,10 +753,10 @@ function connect() {
     }
     remote.clear();
     if (e.code === 4001) notify("Another player is hosting the room.");
-    if (e.code === 1006 && roomState?.room)
+    if (![1000, 4000, 4001].includes(e.code) && roomState?.room)
       setTimeout(async () => {
         try {
-          if ((await control("list")).room) connect();
+          if (live === ws && (await control("list")).room) connect();
         } catch {
           notify("Host disconnected. Reopen the library.");
         }
@@ -732,7 +774,7 @@ function connect() {
       const bus = ctx.createGain(),
         monitor = ctx.createGain();
       monitor.gain.value = voiceMode === "together" ? 0.75 : 0;
-      bus.connect(monitor).connect(ctx.destination);
+      bus.connect(monitor).connect(monitorFx.input);
       remote.set(slot, { bus, monitor, meter: inputNode(bus), time: 0 });
     }
     const input = remote.get(slot);
@@ -904,6 +946,7 @@ async function party() {
         setTimeout(refresh, 1500);
       } catch (e) {
         guests.textContent = e.message;
+        setTimeout(refresh, 3000);
       }
     };
     refresh();
@@ -964,4 +1007,95 @@ if (hosted) {
 } else {
   for (const id of ["party", "libraryBtn", "export"])
     $("#" + id).onclick = () => notify("Open this song from Karaoke library in Lumen.");
+}
+
+let transpose = 0, effect = "clean", shiftMusic, shiftGuide, recordedFx, monitorFx, monitorOutput;
+$("#sound").onclick = async () => {
+  await initAudio();
+  show("Sound & FX");
+  function setting(title, id, choices, value, change) {
+    const group = element("label", content, title);
+    group.className = "group";
+    const select = element("select", group);
+    select.id = id;
+    for (const [key, text] of choices) select.add(new Option(text, key));
+    select.value = value;
+    select.onchange = () => { change(select.value); publishClock(); };
+  }
+  if (hosted) {
+    setting("Key · semitones", "key", Array.from({length:13}, (_,i) =>
+      [i-6, (i>6?"+":"")+(i-6)]), transpose, value => {
+      transpose = Number(value);
+      shiftMusic(transpose);
+      shiftGuide(transpose);
+    });
+    setting("Voice effect", "fx", [["clean","Natural"],["robot","Robot"],["chip","Chipmunk"],
+      ["giant","Giant"],["echo","Canyon echo"]], effect, value => {
+      effect = value;
+      recordedFx.select(effect);
+      monitorFx.select(effect);
+    });
+  }
+  setting("Tempo", "tempo", Array.from({length:11}, (_,i) => {
+    const percent=75+i*5;
+    return [percent/100, percent+"%"];
+  }), audio.playbackRate, value => { audio.playbackRate = Number(value); });
+  if (hosted) element("small", content, "Everyone follows your settings. Effects apply to live voices, mixes and clips. Voices stays clean.");
+};
+
+// Draw a shareable performance without capturing the desktop, camera or private invite.
+function clipRecorder(title) {
+  const screen = document.createElement("canvas");
+  screen.width = 1280;
+  screen.height = 720;
+  const g = screen.getContext("2d");
+  g.textAlign = "center";
+  function render() {
+    const t = audio.currentTime;
+    const bg = g.createRadialGradient(640 + 320*Math.sin(t*.7), 120, 0, 640, 280, 850);
+    bg.addColorStop(0, "#175e68");
+    bg.addColorStop(.6, "#171e42");
+    bg.addColorStop(1, "#070d1a");
+    g.fillStyle = bg;
+    g.fillRect(0,0,1280,720);
+    const i = Math.max(0, shown);
+    const who = rows[i].who, color = tint(who);
+    function caption(text, y, size, ink) {
+      g.fillStyle = ink;
+      g.font = "bold "+size+"px Segoe UI, sans-serif";
+      g.fillText(text,640,y,1150);
+    }
+    caption("LUMEN   /   "+$("h1").textContent,82,30,"#cfdbef");
+    caption(count > 1 ? label(who) : names[0],228,42,color);
+    caption(lyric(i),363,70,"#fff");
+    if (lines[i+1]) caption(lyric(i+1),455,42,"#aebdd3");
+    caption($("#points").textContent || names.slice(0,count).join("   /   "),590,28,"#e0e9ff");
+    g.fillStyle = color;
+    g.fillRect(0,710,1280*t/(audio.duration || 1),10);
+  }
+  render();
+  const stream = screen.captureStream(24);
+  stream.addTrack(mix.stream.getAudioTracks()[0]);
+  let rec;
+  try {
+    rec = recorder(stream, title + " · Clip", true);
+  } catch (error) {
+    stream.getVideoTracks()[0].stop();
+    throw error;
+  }
+  let timer;
+  rec.addEventListener("start", () => { timer = setInterval(render, 1000/24); });
+  rec.addEventListener("stop", () => {
+    clearInterval(timer);
+    stream.getVideoTracks()[0].stop();
+  });
+  return rec;
+}
+function clipOption() {
+  const row = element("label", content);
+  const box = element("input", row);
+  box.type = "checkbox";
+  box.id = "autoClip";
+  element("span", row, "Create a video with all live mics. Ask everyone first.");
+  return box;
 }

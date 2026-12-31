@@ -337,6 +337,10 @@ class Studio:
                 headers={"Referrer-Policy": "no-referrer"},
             )
 
+        async def script(request):
+            return web.FileResponse(Path(__file__).with_name("ui") / request.match_info["script"])
+
+        app.router.add_get(f"/{token}/{{script:(?:language|sound)[.]js}}", script)
         app.router.add_get(f"/{token}/", join)
         app.router.add_get(f"/{token}/voice", self.voice)
         app.router.add_get(f"/{token}/track/{{id}}", self.backing)

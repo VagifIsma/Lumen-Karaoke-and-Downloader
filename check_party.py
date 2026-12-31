@@ -7,6 +7,7 @@ import wave
 from pathlib import Path
 from unittest.mock import patch
 
+import av
 import numpy as np
 from playwright.sync_api import sync_playwright
 
@@ -40,6 +41,8 @@ def play(browser, host_url, guest_url=None):
     guests = []
     for i in range(2):
         p = create()
+        if i == 0 and not guest_url.startswith("https:"):
+            p.route("**/track/*", lambda route: route.fulfill(status=503, body="Retry"), times=1)
         p.goto(guest_url, timeout=30000)
         p.fill("#name", ["Alex", "Sam"][i])
         p.click("#join")
@@ -54,13 +57,23 @@ def play(browser, host_url, guest_url=None):
     host.get_by_text("Use joined singers", exact=True).click()
     host.wait_for_function("count===3 && hostSeat===2")
     print("Three singers ready")
+    host.click("#sound")
+    host.select_option("#tempo", "1.15")
+    host.select_option("#key", "3")
+    host.select_option("#fx", "robot")
+    host.click("#dismiss")
+    a.click("#language")
+    a.wait_for_function("document.documentElement.lang==='ru' && !$('#mic').textContent.includes('Stop mic')")
+    a.click("#language")
     host.click("#battle")
+    host.check("#autoClip")
     host.get_by_text("Room singers", exact=True).click()
     host.wait_for_function("audio.currentTime>1 && challenge?.phones")
     for p in guests:
         p.wait_for_function(
             "!backing.paused && backing.currentTime>.4 && document.querySelector('#board').textContent.includes('Alex')"
         )
+        p.wait_for_function("clock.effect==='robot' && clock.key===3 && clock.rate===1.15 && clock.recording")
         assert p.evaluate(
             "mode==='blind' && !nextPacket.size && monitor.gain.value===0"
         )
@@ -103,6 +116,15 @@ def play(browser, host_url, guest_url=None):
         )
         assert p.inner_text("#board") == host.evaluate("board")
     print("Reconnection and shared standings passed")
+    host.get_by_text("Listen & save").click()
+    with host.expect_download() as download:
+        host.locator("#content video + a").click()
+    with av.open(download.value.path()) as clip:
+        assert clip.streams.video and clip.streams.audio
+        assert next(clip.decode(video=0)).width == 1280
+    with av.open(download.value.path()) as clip:
+        assert any(np.max(np.abs(f.to_ndarray())) > .001 for f in clip.decode(audio=0))
+    print("Shared sound settings and performance clip passed")
     host.click("#dismiss")
     host.click("#party")
     host.get_by_text("Stop room", exact=True).click()

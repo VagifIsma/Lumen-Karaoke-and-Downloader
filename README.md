@@ -83,7 +83,19 @@ Pick Aurora, Starlight or Still. **Photo or video** loads a local image or a bro
 
 Regenerate older players with **Sing along** to get the new controls.
 
-### Record and save
+### Sound, shuffle and clips
+
+- Switch **RU / EN** in the desktop window, player or guest page. Each browser remembers its own choice when local storage is available. Song lyrics stay in their original language.
+- In the Lumen player choose **Library → Random song** with at least two playable entries. The current entry is skipped. Save or discard your takes before switching.
+- **Sound & FX** changes key by up to six semitones either way and tempo from 75% to 125%. Guests follow the host. The guide vocal follows the key, and scoring compares clean microphone input with the transposed notes.
+- Choose **Robot**, **Chipmunk**, **Giant** or **Canyon echo**. Together applies the preset to other singers. In both modes the mix and clip include effects, while the separate Voices track stays clean. Your own mic never feeds back into your speakers.
+- For an automatic **1280 × 720 performance clip**, get everyone’s consent and check **Create a video** before choosing **Pitch challenge → Room singers** or a recording input in **Record**. Keep the player visible. The browser draws the title, lyrics, singers and score over an animated background, with the backing and active mics. It does not capture the camera or desktop. End the round or let the song finish. Choose **Listen & save** or **Takes** and download the video (usually WebM in Edge) before leaving the player. **Export MP4** remains a separate karaoke export using the original backing.
+
+### Быстрый старт
+
+Нажмите **RU** в приложении, плеере или на странице гостя. Откройте песню и выберите **Звук и эффекты** для смены темпа, тональности и голоса. Для игры через интернет откройте **Комната → Создать онлайн-комнату**, дождитесь ссылки и отправьте её друзьям. После подключения микрофонов нажмите **Распределить партии**. Для записи клипа с согласия всех участников откройте **Соревнование**, отметьте создание клипа и выберите **Участники комнаты**. Скачайте ролик через **Послушать и сохранить** до закрытия вкладки.
+
+## Record and save
 
 Keep Lumen open and use the player opened by **Sing along** or **Karaoke library**. Wear headphones, turn up **Guide vocals** to rehearse and lower it to sing alone. Select **Record**, choose your microphone and grant browser access. Tell everyone before recording. Pause the song to pause recording. Stop recording or let the song finish.
 
@@ -91,7 +103,7 @@ Keep Lumen open and use the player opened by **Sing along** or **Karaoke library
 | --- | --- |
 | ![Recording a sample with a virtual mic](docs/screenshots/recording.png) | ![Listen to the mix and voices, then download either version](docs/screenshots/takes.png) |
 
-**Takes** keeps two versions in memory. **Voices** contains the active microphones. **Mix** adds the instrumental at playback volume. The guide vocal stays out of the mix. Listen, then use **Save MP3** for a local 192 kbps conversion or download the original browser recording, usually WebM in Edge. Save before switching songs or closing the tab. The original download also works for takes over the 128 MB conversion limit.
+**Takes** keeps two audio versions and any optional clip in memory. **Voices** contains the active microphones. **Mix** adds the instrumental at playback volume. The guide vocal stays out of the mix. Listen, then use **Save MP3** for a local 192 kbps conversion or download the original browser recording, usually WebM in Edge. Save before switching songs or closing the tab. The original download also works for takes over the 128 MB conversion limit.
 
 ### Play a round
 
@@ -146,6 +158,8 @@ Run `python -m unittest -v` inside the configured environment. For the optional 
 | `ui/index.html` | The converter and library entry point |
 | `analysis_audio.py` | Estimates reference pitch, timbre and energy |
 | `studio.py` | Hosts the local player, library, MP3 conversion and optional party room |
+| `ui/sound.js` | Shared pitch shifting and microphone effects |
+| `ui/language.js` | English and Russian interface strings |
 | `ui/studio.js` | Handles scoring, microphone mixing, recording and visuals |
 | `ui/phone.html` | Lets guests join, request tracks and send live audio |
 | `video_export.py` | Renders timed karaoke videos with FFmpeg |

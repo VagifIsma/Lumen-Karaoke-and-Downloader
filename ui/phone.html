@@ -148,7 +148,7 @@
       display: none !important;
     }
   </style>
-  <header>LUMEN / PARTY <span id="mode">Connecting</span></header>
+  <header><button id="language" style="width:auto;padding:5px 10px">RU</button> LUMEN / PARTY <span id="mode">Connecting</span></header>
   <p id="note" role="status">Finding your room…</p>
   <div id="lobby">
     <h1>Join the stage</h1>
@@ -194,9 +194,12 @@
     <button id="leave">Leave room</button>
   </div>
   <audio id="backing" playsinline preload="auto"></audio>
+  <script src="language.js"></script>
+  <script src="sound.js"></script>
   <script>
     const $ = (s) => document.querySelector(s),
       backing = $("#backing");
+    let shiftBacking, voices, lastReply, retries = 0, reloadTimer;
     let ws,
       ctx,
       stream,
@@ -232,9 +235,18 @@
     $("#volume").oninput = () => setMode(mode);
     async function unlock() {
       if (!ctx) {
-        ctx = new AudioContext({ sampleRate: 16000 });
+        ctx = new AudioContext();
+        ctx.onstatechange = () => {
+          if (!joined || stopped) return;
+          needsTap = ctx.state !== "running";
+          $("#unlock").hidden = !needsTap;
+          if (!needsTap) sync();
+        };
+        shiftBacking = pitchBus(ctx, ctx.createMediaElementSource(backing), ctx.destination);
+        shiftBacking(clock?.key || 0);
         monitor = ctx.createGain();
         monitor.connect(ctx.destination);
+        voices = voiceBus(ctx, monitor);
         setMode(mode);
       }
       await ctx.resume();
@@ -254,6 +266,7 @@
       ws = new WebSocket(url);
       ws.binaryType = "arraybuffer";
       ws.onopen = () => {
+        lastReply = performance.now();
         best = Infinity;
         ping();
       };
@@ -264,11 +277,14 @@
         }
         const d = JSON.parse(data);
         if (d.pong !== undefined) {
+          lastReply = performance.now();
           const now = performance.now() / 1000,
             rtt = now - d.pong;
-          if (rtt < best) {
+          if (rtt <= best * 1.2) {
             offset = d.stamp - (d.pong + now) / 2;
-            best = rtt;
+            best = Math.min(best, rtt);
+          } else {
+            best += .015;
           }
           return;
         }
@@ -304,7 +320,9 @@
           chart = { ...d.chart, song: d.song };
           cursor = -1;
           $("#track").textContent = chart.title;
-          if (changed) {
+          if (changed || backing.error || backing.readyState < 1) {
+            clearTimeout(reloadTimer);
+            retries = 0;
             clock = null;
             backing.pause();
             backing.src = "track/" + encodeURIComponent(d.song);
@@ -315,6 +333,8 @@
         }
         if (d.clock) {
           clock = { ...d.clock, stamp: d.stamp, received: performance.now() / 1000 };
+          shiftBacking?.(clock.key || 0);
+          voices?.select(clock.effect || "clean");
           $("#board").textContent = clock.board || "";
           $("#recording").textContent = clock.recording ? "● Host recording" : "";
           sync();
@@ -332,6 +352,7 @@
         backing.pause();
         clock = null;
         stopMic();
+        clearTimeout(reloadTimer);
         $("#join").disabled = true;
         if (stopped) return;
         if (e.code === 4000 || tries >= 10) {
@@ -355,7 +376,7 @@
       );
       const packet = ctx.createBufferSource();
       packet.buffer = buffer;
-      packet.connect(monitor);
+      packet.connect(voices.input);
       packet.start(time);
       nextPacket.set(from, time + buffer.duration);
     }
@@ -428,11 +449,29 @@
             : "Waiting for host";
     }
     backing.oncanplay = () => {
+      retries = 0;
+      clearTimeout(reloadTimer);
       send({ ready: true });
       sync();
     };
     backing.onwaiting = () => send({ ready: false });
-    backing.onerror = () => note("Backing unavailable. Reconnect to the room.");
+    function retryTrack() {
+      clearTimeout(reloadTimer);
+      if (!joined || !chart || stopped) return;
+      send({ ready: false });
+      if (retries >= 4) {
+        note("Backing unavailable. Reconnect to the room.");
+        return;
+      }
+      reloadTimer = setTimeout(() => {
+        if (joined && chart && !stopped && (backing.error || backing.readyState < 2)) {
+          retries++;
+          backing.load();
+        }
+      }, 1200 * 2 ** retries);
+    }
+    backing.onerror = retryTrack;
+    backing.onstalled = retryTrack;
     $("#unlock").onclick = async () => {
       await unlock();
       needsTap = false;
@@ -473,15 +512,24 @@
           return;
         }
         const src = ctx.createMediaStreamSource(stream);
-        capture = ctx.createScriptProcessor(1024, 1, 1);
+        let phase = 0, cursor = 0;
+        const packet = new ArrayBuffer(2056);
+        const samples = new Int16Array(packet, 8);
+        capture = ctx.createScriptProcessor(2048, 1, 1);
         capture.onaudioprocess = (e) => {
           if (ws.readyState !== 1 || ws.bufferedAmount > 8192 || !joined) return;
-          const packet = new ArrayBuffer(2056);
-          new DataView(packet).setFloat64(0, backing.paused ? -1 : backing.currentTime - 0.032, true);
-          new Int16Array(packet, 8).set(
-            Int16Array.from(e.inputBuffer.getChannelData(0), (x) => Math.max(-1, Math.min(1, x)) * 32767),
-          );
-          ws.send(packet);
+          for (const sample of e.inputBuffer.getChannelData(0)) {
+            phase += 16000;
+            if (phase < ctx.sampleRate) continue;
+            phase -= ctx.sampleRate;
+            samples[cursor++] = Math.max(-1, Math.min(1, sample)) * 32767;
+            if (cursor === samples.length) {
+              const t = backing.currentTime - .032 * backing.playbackRate;
+              new DataView(packet).setFloat64(0, backing.paused ? -1 : t, true);
+              ws.send(packet);
+              cursor = 0;
+            }
+          }
         };
         src.connect(capture);
         capture.connect(ctx.destination);
@@ -517,7 +565,11 @@
     setInterval(() => {
       if (joined) {
         draw();
-        if (performance.now() / 1000 - lastPing > 4) ping();
+        if (performance.now() - lastReply > 16000 && ws.readyState === 1) {
+          backing.pause();
+          stopMic();
+          ws.close(4003);
+        } else if (performance.now() / 1000 - lastPing > 4) ping();
       }
     }, 45);
     connect();

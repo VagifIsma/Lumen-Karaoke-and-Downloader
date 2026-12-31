@@ -85,12 +85,15 @@ button,input,select{font-size:14px}
 h1{font-size:clamp(18px,2.5vw,30px);margin:6px}
 @media(max-height:740px){main{min-height:255px;--step:clamp(72px,12vh,100px)}.phrase{font-size:min(5vw,6vh)}audio{margin:3px auto}button,select{padding:6px 10px}}
 #panel button[aria-pressed=true],#roomBadge{background:#85fad7;color:#071627}
+#autoClip{width:auto;accent-color:#87ffdb;margin-right:10px;cursor:pointer}
+#content video{display:block;margin:auto;max-height:40vh}
 </style>
 <div id="scene"><video muted playsinline loop hidden></video><img alt="" hidden></div>
 <canvas id="meter"></canvas>
 <header>
 <strong>LUMEN / SING ALONG</strong>
 <nav>
+<button id="language">RU</button><button id="sound">Sound &amp; FX</button>
 <select id="theme" aria-label="Background"><option value="custom" disabled hidden>Custom</option><option value="aurora" selected>Aurora</option><option value="night">Starlight</option><option value="still">Still</option></select>
 <button id="pick">Photo or video</button><input hidden id="file" type="file" accept="image/*,video/*">
 <button id="parts">Solo</button>
@@ -384,6 +387,8 @@ window.addEventListener("resize",()=>{fit();draw()});
 applyParts();
 fit();
 draw();
+/*language*/
+/*sound*/
 /*studio*/
 </script>
 </html>

@@ -30,8 +30,31 @@ def check(browser, root, server):
     page = browser.new_page()
     page.set_default_timeout(8000)
     page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(Path("ui/index.html").resolve().as_uri())
+    page.click("#language")
+    assert page.evaluate('document.documentElement.lang==="ru" && document.querySelector("#library").textContent.includes("\u0411")')
+    page.click("#language")
     page.goto(url)
     page.wait_for_function("audio.readyState>=2 && !!roomState")
+    page.click("#language")
+    page.click("#sound")
+    assert page.evaluate("document.documentElement.lang==='ru' && $('#heading').textContent !== 'Sound & FX'")
+    for fx in ("chip", "giant", "echo", "robot", "clean"):
+        page.select_option("#fx", fx)
+    page.click("#dismiss")
+    page.click("#language")
+    for steps in (-6, 0, 6):
+        measured = page.evaluate("""async steps => {
+            const c = new OfflineAudioContext(1,48000,48000);
+            const tone = c.createOscillator();
+            tone.frequency.value = 220;
+            pitchBus(c,tone,c.destination)(steps);
+            tone.start();
+            const data = (await c.startRendering()).getChannelData(0);
+            return frequency(data.slice(24000,28096),48000);
+        }""", steps)
+        expected = 220 * 2 ** (steps / 12)
+        assert abs(measured - expected) < .02 * expected, (steps, measured)
     for rate in (44100, 48000):
         for tone in (70, 85, 110, 160, 220, 330, 440, 560, 780):
             hz = page.evaluate(
@@ -93,6 +116,14 @@ def check(browser, root, server):
         page.get_by_text("Stop room").click()
         page.wait_for_function("!$('#panel').open")
         assert not server.room
+    other = root / "Other (karaoke)"
+    other.mkdir()
+    (other / "instrumental.wav").write_bytes((root / "instrumental.wav").read_bytes())
+    page2 = write_player(other, "wav", [[0, 1, "Test."]])
+    url2 = asyncio.run_coroutine_threadsafe(server.register(page2), server.loop).result(5)
+    page.click("#libraryBtn")
+    page.get_by_text("Random song", exact=True).click()
+    page.wait_for_url(url2 + "#play")
     assert not errors, errors
 
 
