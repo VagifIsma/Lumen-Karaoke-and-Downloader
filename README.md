@@ -1,10 +1,10 @@
-# Lumen · Sing along
+# Lumen — Karaoke & Media Downloader
 
-[**Download Lumen for Windows x64**](https://github.com/VagifIsma/youtube-to-mp3/releases/latest/download/Lumen-Setup.exe) · [Release notes and SHA-256](https://github.com/VagifIsma/youtube-to-mp3/releases/latest)
+[**Download Lumen for Windows x64**](https://github.com/VagifIsma/Lumen-Karaoke-and-Downloader/releases/latest/download/Lumen-Setup.exe) · [Release notes and SHA-256](https://github.com/VagifIsma/Lumen-Karaoke-and-Downloader/releases/latest)
 
 Open **Lumen-Setup.exe**, click **Install**, then **Launch**. A per-user shortcut opens Lumen later. No manual Python setup is needed. The installer is unsigned. It needs internet access, Windows 10/11 x64, WebView2, .NET Framework 4.8 and approximately 3 GB of available space. It includes uv and downloads an isolated Python 3.12 and pinned CPU dependencies. The first song downloads the models. For NVIDIA acceleration use the source setup below.
 
-**Turn a recording into a karaoke player on Windows.** Separate the vocals, play the instrumental and follow a bouncing ball from word to word. See the next two lines and who sings them before they scroll into place.
+**Create karaoke tracks and download media on Windows.** Demucs separates vocals from the backing track. Whisper recognizes lyrics and times each word. Both AI models run locally after the initial download. Sing solo or invite friends to an online room, play party games and record your performance.
 
 [Quick start](#getting-started) · [Create a karaoke track](#sing-along) · [Online party](#play-from-different-locations) · [Record](#record-and-save) · [Play](#play-a-round) · [Party](#party-on-wi-fi) · [How it works](#how-it-works) · [Original project](https://github.com/rbertinc/youtube-to-mp3)
 
@@ -54,8 +54,8 @@ A small Windows desktop app that turns YouTube videos and playlists into MP3, WA
 For the source version, install Python 3.12 and run these commands.
 
 ```powershell
-git clone --branch vagif/karaoke https://github.com/VagifIsma/youtube-to-mp3.git
-cd youtube-to-mp3
+git clone --branch vagif/karaoke https://github.com/VagifIsma/Lumen-Karaoke-and-Downloader.git
+cd Lumen-Karaoke-and-Downloader
 .\run.bat
 ```
 
