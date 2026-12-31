@@ -1,15 +1,18 @@
 """Build an offline sing-along page from a completed Demucs pair."""
+
 from __future__ import annotations
 
 import html
 import json
 import math
 import os
-from pathlib import Path
+import secrets
+import shutil
 import subprocess
 import sys
 import tempfile
 import threading
+from pathlib import Path
 
 
 def mark_fades(samples, words, rate=16000):
@@ -17,66 +20,160 @@ def mark_fades(samples, words, rate=16000):
     import numpy as np
 
     block = rate // 20
-    frames = samples[:len(samples) // block * block].reshape(-1, block)
-    power = np.mean(frames ** 2, axis=1)
+    frames = samples[: len(samples) // block * block].reshape(-1, block)
+    power = np.mean(frames**2, axis=1)
     last = -10
     for index, word in enumerate(words):
         start = word[0]
         i = round(start * 20)
         if start - last < 5 or i < 40 or i + 8 > len(power):
             continue
-        before = power[i-40:i-12].mean()
-        quiet = power[i-12:i-2].mean()
-        after = power[i:i+8].mean()
+        before = power[i - 40 : i - 12].mean()
+        quiet = power[i - 12 : i - 2].mean()
+        after = power[i : i + 8].mean()
         if min(before, after) > max(0.00001, 12 * quiet):
             # Whisper can put the first syllable slightly before the energy rise.
-            if index and start - words[index-1][0] < .5 and (
-                    index == 1 or words[index-1][0] - words[index-2][1] >= .5):
-                word = words[index-1]
+            if (
+                index
+                and start - words[index - 1][0] < 0.5
+                and (index == 1 or words[index - 1][0] - words[index - 2][1] >= 0.5)
+            ):
+                word = words[index - 1]
             word.append(True)
             last = start
 
 
-def transcribe(vocals):
-    from faster_whisper import WhisperModel
-
-    from faster_whisper.audio import decode_audio
-
-    samples = decode_audio(vocals, sampling_rate=16000)
-    model = WhisperModel("base", device="cpu", compute_type="int8")
-    segments, _ = model.transcribe(
-        samples, word_timestamps=True, condition_on_previous_text=False,
-        beam_size=3, vad_filter=True, vad_parameters={"min_silence_duration_ms": 700},
-    )
-    words = []
+def timed_words(segments):
+    """Split coincident onsets into separate cues without combining their text."""
+    cues = []
     for segment in segments:
         for word in segment.words or []:
             text = word.word.strip()
             start, end = word.start, word.end
-            if not text or not (0 <= start < end and math.isfinite(end)):
+            if (
+                not text
+                or start is None
+                or end is None
+                or not (0 <= start <= end and math.isfinite(end))
+            ):
                 continue
-            if words and start <= words[-1][0]:
-                words[-1][1] = max(words[-1][1], end)
-                words[-1][2] += " " + text
-            else:
-                words.append([start, end, text])
+            if cues and text == cues[-1][2] and [start, end] == cues[-1][:2]:
+                continue
+            cues.append([start, end, text])
+
+    result = []
+    i = 0
+    while i < len(cues):
+        start = cues[i][0]
+        j = i + 1
+        while j < len(cues) and cues[j][0] <= start:
+            j += 1
+        end = max(c[1] for c in cues[i:j])
+        if end == start:
+            end = start + 0.15
+        if j < len(cues):
+            end = min(end, cues[j][0])
+        for k in range(i, j):
+            step = (end - start) / (j - i)
+            result.append(
+                [
+                    start + step * (k - i),
+                    end if k == j - 1 else start + step * (k - i + 1),
+                    cues[k][2],
+                ]
+            )
+        i = j
+    return result
+
+
+def transcribe(vocals, language="auto"):
+    from faster_whisper import WhisperModel
+    from faster_whisper.audio import decode_audio
+    from huggingface_hub.errors import LocalEntryNotFoundError
+
+    samples = decode_audio(vocals, sampling_rate=16000)
+    try:
+        model = WhisperModel("small", device="cpu", compute_type="int8")
+    except (OSError, ValueError, RuntimeError, LocalEntryNotFoundError):
+        # Preserve offline operation for users with the previous model cached.
+        model = WhisperModel(
+            "base", device="cpu", compute_type="int8", local_files_only=True
+        )
+    segments, _ = model.transcribe(
+        samples,
+        language=None if language == "auto" else language,
+        language_detection_segments=3,
+        word_timestamps=True,
+        condition_on_previous_text=False,
+        beam_size=5,
+        temperature=0.0,
+        vad_filter=True,
+        vad_parameters={"min_silence_duration_ms": 900},
+    )
+    words = timed_words(segments)
     mark_fades(samples, words)
     from analysis_audio import profiles
+
     backing = Path(vocals).with_name("instrumental" + Path(vocals).suffix)
     return words, profiles(samples, decode_audio(str(backing), sampling_rate=16000))
 
 
-def render_player(folder, fmt, words, features=None):
-    template = Path(__file__).with_name("ui").joinpath("karaoke.html").read_text(encoding="utf8")
-    title = folder.name.removesuffix(" (karaoke)")
-    for script in ("language", "sound", "studio", "games"):
-        js = Path(__file__).with_name("ui").joinpath(script + ".js").read_text(encoding="utf8")
+def track_file(page, stem):
+    fmt = page.stem[-4:-1]
+    if page.suffix == ".json":
+        return page.with_suffix(f".{stem}.{fmt}")
+    return page.parent / f"{stem}.{fmt}"
+
+
+def track_title(page):
+    if page.suffix == ".json":
+        return page.stem[:-6].rsplit(" - ", 1)[0]
+    return page.parent.name.removesuffix(" (karaoke)")
+
+
+def store_track(folder, fmt, words, features, destination, title):
+    """Publish metadata last so a half-copied pair cannot enter the library."""
+    destination.mkdir(parents=True, exist_ok=True)
+    target = destination / f"{title} - {secrets.token_hex(6)} ({fmt}).json"
+    with tempfile.NamedTemporaryFile(dir=destination, delete=False) as tmp:
+        meta = Path(tmp.name)
+    try:
+        meta.write_text(json.dumps([words, features]), encoding="utf8")
+        for name in ("instrumental", "vocals"):
+            shutil.copyfile(folder / f"{name}.{fmt}", track_file(target, name))
+        os.replace(meta, target)
+    except Exception:
+        for name in ("instrumental", "vocals"):
+            track_file(target, name).unlink(missing_ok=True)
+        raise
+    finally:
+        meta.unlink(missing_ok=True)
+    return target
+
+
+def render_player(folder, fmt, words, features=None, title=None):
+    template = (
+        Path(__file__)
+        .with_name("ui")
+        .joinpath("karaoke.html")
+        .read_text(encoding="utf8")
+    )
+    title = title or folder.name.removesuffix(" (karaoke)")
+    for script in ("language", "sound", "studio", "games", "lyrics"):
+        js = (
+            Path(__file__)
+            .with_name("ui")
+            .joinpath(script + ".js")
+            .read_text(encoding="utf8")
+        )
         template = template.replace(f"/*{script}*/", js)
-    return (template.replace("vocals.mp3", f"vocals.{fmt}")
-            .replace("/*features*/{}", json.dumps(features or {}).replace("<", r"\u003c"))
-            .replace("instrumental.mp3", f"instrumental.{fmt}")
-            .replace("<!--song-->", html.escape(title))
-            .replace("/*words*/[]", json.dumps(words).replace("<", r"\u003c")))
+    return (
+        template.replace("vocals.mp3", f"vocals.{fmt}")
+        .replace("/*features*/{}", json.dumps(features or {}).replace("<", r"\u003c"))
+        .replace("instrumental.mp3", f"instrumental.{fmt}")
+        .replace("<!--song-->", html.escape(title))
+        .replace("/*words*/[]", json.dumps(words).replace("<", r"\u003c"))
+    )
 
 
 def write_player(folder, fmt, words, features=None):
@@ -102,17 +199,20 @@ class Karaoke:
             if self.worker is not None:
                 self.worker.kill()
 
-    def build(self, folder, fmt):
+    def build(self, folder, fmt, language="auto", destination=None, title=None):
         vocals = folder / f"vocals.{fmt}"
         if not vocals.is_file() or not (folder / f"instrumental.{fmt}").is_file():
-            raise ValueError("Both vocals and instrumental must still be in the output folder.")
+            raise ValueError(
+                "Both vocals and instrumental must still be in the output folder."
+            )
         # Isolate inference from PyTorch and release model memory on completion.
         with self.lock:
             if self.worker is not None:
                 raise ValueError("Already preparing lyrics.")
             self.worker = proc = subprocess.Popen(
-                [sys.executable, __file__, str(vocals)],
-                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                [sys.executable, __file__, str(vocals), language],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
         try:
@@ -121,10 +221,16 @@ class Karaoke:
                 detail = errors.decode(errors="replace").strip().splitlines()
                 if not detail:
                     raise ValueError("Cancelled.")
-                raise ValueError("Check the model download and run.bat setup. " + detail[-1][:250])
+                raise ValueError(
+                    "Check the model download and run.bat setup. " + detail[-1][:250]
+                )
             words, features = json.loads(output)
             if not words:
-                raise ValueError("No words detected. Try a recording with clearer vocals.")
+                raise ValueError(
+                    "No words detected. Try a recording with clearer vocals."
+                )
+            if destination is not None:
+                return store_track(folder, fmt, words, features, destination, title)
             return write_player(folder, fmt, words, features)
         finally:
             with self.lock:
@@ -132,4 +238,8 @@ class Karaoke:
 
 
 if __name__ == "__main__":
-    print(json.dumps(transcribe(sys.argv[1])))
+    print(
+        json.dumps(
+            transcribe(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else "auto")
+        )
+    )

@@ -10,7 +10,7 @@ from urllib.request import Request, urlopen
 import numpy as np
 
 from analysis_audio import pitch, profiles
-from karaoke import write_player
+from karaoke import store_track, write_player
 from studio import Studio
 from video_export import stamp, subtitles
 
@@ -68,6 +68,24 @@ class LibraryTest(unittest.TestCase):
         return asyncio.run_coroutine_threadsafe(
             self.studio.register(path), self.studio.loop
         ).result(5)
+
+    def test_library_and_session_tracks(self):
+        for name in ("vocals", "instrumental"):
+            (self.folder / (name + ".wav")).write_bytes(name.encode())
+        for keep in (True, False):
+            dest = self.root / ("Library" if keep else "temporary")
+            page = store_track(
+                self.folder, "wav", [[0, 1, "Word"]], {}, dest, "Example - 1"
+            )
+            self.assertFalse(any(f.is_dir() for f in dest.iterdir()))
+            url = self.register(page)
+            with urlopen(url) as response:
+                self.assertIn("<h1>Example - 1</h1>", response.read().decode())
+            for name in ("vocals", "instrumental"):
+                with urlopen(url + name + ".wav") as response:
+                    self.assertEqual(response.read(), name.encode())
+            saved = json.loads(self.studio.index.read_text())
+            self.assertEqual(str(page) in saved.values(), keep)
 
     def test_guest_link_probe_and_close(self):
         class TestLink:

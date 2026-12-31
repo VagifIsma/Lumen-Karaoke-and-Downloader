@@ -61,15 +61,15 @@ cd Lumen-Karaoke-and-Downloader
 
 The first run takes a while. It creates a `.venv` folder, installs the app's packages, then downloads PyTorch and Demucs (a few GB with the GPU build). Later runs start right away. The first stem split also downloads the Demucs model, about 80 MB.
 
-Files are saved to your Downloads folder by default. You can pick another folder in the app.
+Regular conversions and stem exports use Downloads by default. You can pick another folder in the app. Karaoke has its own storage controls.
 
 ## Sing along
 
-1. Choose a local recording or an authorized single video, select MP3 or WAV and **Karaoke**, then start the split.
-2. Click **Sing along** in the completion banner. The first use downloads the multilingual Whisper base model (about 150 MB). Recognition runs locally on the CPU using the isolated vocals. Cancel stops recognition and keeps both tracks.
-3. Press play in the browser. The ball follows the words over the instrumental. Seek with the audio controls, go full screen or adjust the lyrics by 0.1 seconds per click.
+1. Choose a local recording or an authorized single video, select MP3 or WAV and **Karaoke**. Set **Song language** if known, or keep automatic detection. This setting is independent of RU / EN for the interface.
+2. Start processing. The first run downloads Whisper Small for local CPU recognition. If unavailable, a previously cached Base model can be used. The player opens automatically in Zen Browser if installed in its standard Windows location, otherwise in your default browser. The player starts in the desktop interface language.
+3. Press play. Use **Edit lyrics** to preview a vocal line, correct recognition errors and save. Replacing a word keeps its cue. Changing the word count redistributes time in the edited part of the line. **Restore original** followed by **Save lyrics** clears corrections. Guests receive updated lyrics. Singing, overlapping voices and long instrumental passages can still affect accuracy.
 
-Reopen `Sing along (mp3).html` or `Sing along (wav).html` offline. Keep the matching instrumental beside it. The page contains the recognized words and timings. Generating again in the same folder replaces that format's page. Singing, overlapping voices and long instrumental passages can lead to missed or incorrect words and timing drift.
+**Storage**. No separate song folder is created in Downloads. With **Keep in library after closing** enabled, new tracks and timing data stay in one directory under `%LOCALAPPDATA%\Lumen\Library`. Clear the checkbox to use temporary storage. Temporary audio, timings and corrections are removed on normal shutdown. Explicit downloads, model caches and MP4 exports remain. Your choice is remembered for future runs. Existing song folders are left in place. Open them through **Karaoke library** to use the new editor.
 
 ### Share a song
 
@@ -81,7 +81,7 @@ Open **Solo · Parts** for a duet or a group of up to six. Give each singer a na
 
 Pick Aurora, Starlight or Still. **Photo or video** loads a local image or a browser-compatible video. For a video you have permission to use, save the matching MP4 in Lumen first, then choose it here. The video is muted, loops and follows playback. A dark overlay keeps lyrics legible. Select the file again after reopening the page.
 
-Regenerate older players with **Sing along** to get the new controls.
+Open older players from **Karaoke library** to use the current interface. Reprocess the source audio for updated recognition.
 
 ### Sound, shuffle and clips
 
@@ -93,11 +93,13 @@ Regenerate older players with **Sing along** to get the new controls.
 
 ### Быстрый старт
 
-Нажмите **RU** в приложении, плеере или на странице гостя. Откройте песню и выберите **Звук и эффекты** для смены темпа, тональности и голоса. Для игры через интернет откройте **Комната → Создать онлайн-комнату**, дождитесь ссылки и отправьте её друзьям. Гости выбирают аватар, подключают микрофоны и нажимают **Я готов петь**. Ведущий нажимает **Распределить партии** и выбирает режим в **Соревновании**. Альтернативный вход по восьмизначному коду доступен на временном адресе комнаты. Для записи клипа с согласия всех участников откройте **Соревнование**, отметьте создание клипа и выберите **Участники комнаты**. Скачайте ролик через **Послушать и сохранить** до закрытия вкладки.
+Нажмите **RU** в приложении, выберите режим **Караоке** и укажите язык песни. Плеер откроется сам. Снимите галочку **Оставить в библиотеке после выхода**, если хотите сохранить песню только до закрытия Lumen. Для правки распознанных слов используйте **Исправить текст → Сохранить текст**.
+
+Откройте песню и выберите **Звук и эффекты** для смены темпа, тональности и голоса. Для игры через интернет откройте **Комната → Создать онлайн-комнату**, дождитесь ссылки и отправьте её друзьям. Гости выбирают аватар, подключают микрофоны и нажимают **Я готов петь**. Ведущий нажимает **Распределить партии** и выбирает режим в **Соревновании**. Альтернативный вход по восьмизначному коду доступен на временном адресе комнаты. Для записи клипа с согласия всех участников откройте **Соревнование**, отметьте создание клипа и выберите **Участники комнаты**. Скачайте ролик через **Послушать и сохранить** до закрытия вкладки.
 
 ## Record and save
 
-Keep Lumen open and use the player opened by **Sing along** or **Karaoke library**. Wear headphones, turn up **Guide vocals** to rehearse and lower it to sing alone. Select **Record**, choose your microphone and grant browser access. Tell everyone before recording. Pause the song to pause recording. Stop recording or let the song finish.
+Keep Lumen open and use the automatic player or **Karaoke library**. Wear headphones, turn up **Guide vocals** to rehearse and lower it to sing alone. Select **Record**, choose your microphone and grant browser access. Tell everyone before recording. Pause the song to pause recording. Stop recording or let the song finish.
 
 | Record in the player | Review a take |
 | --- | --- |
@@ -131,7 +133,7 @@ The computer mic scores whoever is assigned to the current part. Everyone receiv
 
 ### Library, queue and video
 
-**Karaoke library** indexes generated folders under the current save location. The index in `%LOCALAPPDATA%\Lumen\songs.json` stores paths. Keep the song files in place. Choose **Library** in the player to browse, add requests and advance the queue. **Export MP4** renders a 720p H.264 video with the instrumental, waveform, timed lyric highlighting, singer colors and next line. It uses its own layout and excludes microphone takes and custom backgrounds. Look for `Sing along.mp4` beside the player.
+**Karaoke library** lists saved tracks and indexes older generated folders under the selected save location. The index in `%LOCALAPPDATA%\Lumen\songs.json` stores paths. Keep the song files in place. Choose **Library** in the player to browse, add requests and advance the queue. **Export MP4** renders a 720p H.264 video with the instrumental, waveform, timed lyric highlighting, singer colors and next line. It uses its own layout and excludes microphone takes and custom backgrounds. New tracks export to Downloads. Legacy tracks export `Sing along.mp4` beside the player.
 
 The standalone HTML supports offline lyrics, the guide track with the matching vocals file, and microphone-only recording in browsers that grant access. The library, mixed recording, MP3 conversion, party room and MP4 render require the local app. Regenerate older songs for reference pitch and voice grouping.
 

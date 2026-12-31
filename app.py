@@ -3,6 +3,7 @@ from __future__ import annotations
 import ctypes
 import os
 import sys
+import tempfile
 import threading
 import webbrowser
 from pathlib import Path
@@ -34,6 +35,12 @@ def hide_console() -> None:
 class Api:
     def __init__(self) -> None:
         self.converter = Converter()
+        self.converter.separator.flat_karaoke = True
+        self._data = Path(os.getenv("LOCALAPPDATA", Path.home())) / "Lumen"
+        self._session = tempfile.TemporaryDirectory(prefix="lumen_session_", ignore_cleanup_errors=True)
+        self._work = Path(self._session.name) / "work"
+        self._pending = None
+        self._opening = threading.Lock()
         self._karaoke = Karaoke()
         self._studio = None
         self._studio_lock = threading.Lock()
@@ -46,7 +53,23 @@ class Api:
     def ready(self) -> dict:
         tools = self.converter.ensure_tools()
         tools["folder"] = self.folder
+        tools["keep"] = not (self._data / "session-only").exists()
+        try:
+            tools["language"] = (self._data / "language.txt").read_text().strip()
+        except OSError:
+            pass
         return tools
+
+    def set_language(self, language):
+        if language in ("en", "ru"):
+            self._data.mkdir(parents=True, exist_ok=True)
+            (self._data / "language.txt").write_text(language, encoding="ascii")
+
+    def _target(self, mode):
+        if mode != "karaoke":
+            return self.folder
+        self._pending = None
+        return str(self._work)
 
     def fetch_info(self, url: str) -> dict:
         return self.converter.fetch_info(url)
@@ -63,7 +86,7 @@ class Api:
         if folder:
             self.folder = folder
         return self.converter.start_download(
-            url, fmt, quality, self.folder, download_playlist, audio_mode
+            url, fmt, quality, self._target(audio_mode), download_playlist, audio_mode
         )
 
     def start_local(
@@ -76,7 +99,7 @@ class Api:
     ) -> dict:
         if folder:
             self.folder = folder
-        return self.converter.start_local(path, fmt, quality, self.folder, audio_mode)
+        return self.converter.start_local(path, fmt, quality, self._target(audio_mode), audio_mode)
 
     def pick_audio(self) -> dict:
         if not self._window:
@@ -96,18 +119,18 @@ class Api:
     def get_progress(self) -> dict:
         return self.converter.get_progress()
 
-    def _open_studio(self, folder):
+    def _open_studio(self, folder, language=None):
         from studio import Studio
         with self._studio_lock:
             if self._studio is None:
-                self._studio = Studio()
-            return self._studio.open(folder)
+                self._studio = Studio(self._data)
+            return self._studio.open(folder, language)
 
-    def library(self):
+    def library(self, language=None):
         try:
-            if self._open_studio(self.folder):
+            if self._open_studio(self.folder, language):
                 return {"ok": True}
-            return {"ok": False, "error": "No players yet. Choose the folder containing your karaoke folders or create a song with Sing along."}
+            return {"ok": False, "error": "No songs yet. Choose Karaoke to create a song."}
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
 
@@ -115,23 +138,36 @@ class Api:
         self.stop_lyrics()
         if self._studio:
             self._studio.close()
+        self._session.cleanup()
 
-    def sing_along(self) -> dict:
+    def sing_along(self, language=None, lyrics_language="auto", keep=True) -> dict:
         result = self.converter.get_progress()
         if result["status"] != "done" or not result.get("karaoke_format"):
             return {"ok": False, "error": "Finish a karaoke split first."}
+        if not self._opening.acquire(blocking=False):
+            return {"ok": False, "error": "Already preparing lyrics."}
         try:
-            page = self._karaoke.build(Path(result["output_dir"]), result["karaoke_format"])
-            try:
-                if self._open_studio(page):
-                    return {"ok": True}
-            except Exception:
-                pass
-            if not webbrowser.open(page.as_uri()):
-                return {"ok": False, "error": "Open the saved Sing along page in the output folder."}
+            if self._pending is None:
+                setting = self._data / "session-only"
+                if keep:
+                    setting.unlink(missing_ok=True)
+                else:
+                    self._data.mkdir(parents=True, exist_ok=True)
+                    setting.touch()
+                destination = self._data / "Library" if keep else Path(self._session.name)
+                fmt = result["karaoke_format"]
+                self._pending = self._karaoke.build(
+                    self._work, fmt, lyrics_language, destination, result["track_title"]
+                )
+                for stem in ("vocals", "instrumental"):
+                    (self._work / f"{stem}.{fmt}").unlink(missing_ok=True)
+            if not self._open_studio(self._pending, language):
+                return {"ok": False, "error": "Could not open the player. Retry."}
             return {"ok": True}
-        except (ValueError, OSError) as exc:
+        except (OSError, ValueError, RuntimeError, TimeoutError) as exc:
             return {"ok": False, "error": str(exc)}
+        finally:
+            self._opening.release()
 
     def stop_lyrics(self) -> None:
         self._karaoke.cancel()

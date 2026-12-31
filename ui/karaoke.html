@@ -1,5 +1,6 @@
 <!doctype html>
 <html lang="en">
+<meta name="google" content="notranslate">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
@@ -98,6 +99,10 @@ h1{font-size:clamp(18px,2.5vw,30px);margin:6px}
 #points{font-size:14px;max-width:100%;overflow-wrap:anywhere}
 #content meter{accent-color:#91ffe0}
 @media(max-height:800px){body:has(#lane:not([hidden])){padding:10px 3vw}body:has(#lane:not([hidden])) main{min-height:205px;--step:72px}}
+#content .correction{display:grid;grid-template-columns:66px 1fr;align-items:center;gap:8px;margin-bottom:6px}
+#content .correction input{border-radius:10px;cursor:text;padding:10px 8px}
+#content .correction button{font-size:12px;padding:7px;margin:0}
+#content .editBar{position:sticky;bottom:0;background:#0c1929;padding:8px;z-index:2}
 </style>
 <div id="scene"><video muted playsinline loop hidden></video><img alt="" hidden></div>
 <canvas id="meter"></canvas>
@@ -123,7 +128,7 @@ h1{font-size:clamp(18px,2.5vw,30px);margin:6px}
 <button id="record">● Record</button><button id="takes">Takes · 0</button>
 <label>Guide vocals <input type="range" min="0" max="100" value="0" id="guide"></label>
 <button id="export">Export MP4</button>
-<button id="earlier">Lyrics earlier</button><output>0.0 s</output>
+<button id="editLyrics">Edit lyrics</button><button id="earlier">Lyrics earlier</button><output>0.0 s</output>
 <button id="later">Lyrics later</button><button id="full">Full screen</button></div>
 </footer>
 <dialog>
@@ -318,6 +323,7 @@ const rows=lines.map((line,i)=>{
   const phrase=element("div",node);
   phrase.className="phrase";
   phrase.dir="auto";
+  phrase.translate=false;
   for(const word of line){
     element("span",phrase,word.text);
     phrase.append(" ");
@@ -403,5 +409,6 @@ draw();
 /*sound*/
 /*studio*/
 /*games*/
+/*lyrics*/
 </script>
 </html>

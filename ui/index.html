@@ -420,6 +420,9 @@
     #library {background:#142d3c;color:#9affdc;padding:14px 22px;border:1px solid #416679;border-radius:24px;font-size:16px;font-weight:600}
     #library:hover {background:#1a4050}
     [hidden]{display:none!important}
+    #songOptions{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;color:#c9dbe9;font-size:14px}
+    #songOptions select{color:white;background:#172f42;border:1px solid #44647a;border-radius:12px;padding:7px}
+    #songOptions input{accent-color:#82ffd9}
   </style>
 </head>
 <body>
@@ -536,7 +539,16 @@
             </div>
             <p class="hint" id="modeHint"></p>
           </label>
-          <div class="folder-row">
+          <div id="songOptions" hidden>
+            <label>Song language <select id="lyricsLanguage">
+              <option value="auto">Auto</option><option value="ru">Русский</option><option value="en">English</option>
+              <option value="az">Azərbaycanca</option><option value="tr">Türkçe</option><option value="uk">Українська</option>
+              <option value="es">Español</option><option value="de">Deutsch</option><option value="fr">Français</option>
+              <option value="ja">日本語</option><option value="ko">한국어</option>
+            </select></label>
+            <label><input type="checkbox" id="keepSong" checked> Keep in library after closing</label>
+          </div>
+          <div id="folderRow" class="folder-row">
             <button class="folder" id="folderLabel" title="Save location"></button>
             <button class="folder-btn" id="folderBtn" title="Choose folder">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
@@ -639,13 +651,15 @@
       } else if (youtube && state.info?.has_playlist) {
         $("playlistToggle").classList.add("show");
       }
+      $("songOptions").hidden=state.audioMode!=="karaoke";
+      $("folderRow").hidden=state.audioMode==="karaoke";
       const hints = {
         one: "",
         stems: "Saves vocals, drums, bass, and other. First split downloads the Demucs model.",
-        karaoke: "Saves vocals and instrumental. Choose Sing along after splitting for synced lyrics.",
+        karaoke: "Karaoke opens automatically. No song folder is created.",
       };
       let hint = hints[state.audioMode] || "";
-      if (splitting && state.deviceName) {
+      if (state.audioMode === "stems" && state.deviceName) {
         hint += ` Uses your ${state.deviceName}.`;
       }
       $("modeHint").textContent = hint;
@@ -742,24 +756,27 @@
 
     function startPoll() {
       stopPoll();
-      state.poll = setInterval(async () => {
+      const poll = state.poll = setInterval(async () => {
         const progress = await window.pywebview.api.get_progress();
+        if (poll !== state.poll) return;
         $("progress").classList.add("show");
         $("progressText").textContent = progress.text || "Working";
         $("progressPct").textContent = `${Math.round(progress.percent || 0)}%`;
         $("bar").style.width = `${progress.percent || 0}%`;
-        $("filename").textContent = progress.filename || "";
+        $("filename").textContent = progress.status === "done" && progress.karaoke_format ? "" : progress.filename || "";
 
         if (progress.status === "done") {
           stopPoll();
           state.busy = false;
           updateGoLabel();
-          state.lastOutput = progress.output_dir || state.folder;
-          showBanner("ok", state.audioMode !== "one" ? "Stems saved to a new folder." : "Saved to your folder.", true);
           if (progress.karaoke_format) {
-            $("bannerText").textContent = "Karaoke ready. Create synced lyrics from vocals.";
+            $("progress").classList.remove("show");
+            showBanner("ok", "Preparing karaoke…", false);
             $("sing").hidden = false;
-            $("banner").scrollIntoView({block: "nearest"});
+            await $("sing").onclick();
+          } else {
+            state.lastOutput = progress.output_dir || state.folder;
+            showBanner("ok", state.audioMode !== "one" ? "Stems saved to a new folder." : "Saved to your folder.", true);
           }
         } else if (progress.status === "error") {
           stopPoll();
@@ -856,7 +873,7 @@
     $("closeBtn").addEventListener("click", () => window.pywebview.api.close());
 
     $("library").onclick = async () => {
-      const result = await window.pywebview.api.library();
+      const result = await window.pywebview.api.library(document.documentElement.lang);
       if (!result.ok) showBanner("err", result.error, false);
     };
     $("sing").onclick = async () => {
@@ -869,19 +886,19 @@
       sing.onclick = () => window.pywebview.api.stop_lyrics();
       $("bannerText").textContent = "Recognizing lyrics locally… First run downloads Whisper.";
       try {
-        const result = await window.pywebview.api.sing_along();
+        const result = await window.pywebview.api.sing_along(document.documentElement.lang, $("lyricsLanguage").value, $("keepSong").checked);
         if (result.ok) {
-          showBanner("ok", "Sing along saved. Reopen the HTML file anytime.", true);
+          showBanner("ok", "Karaoke opened.", false);
         } else {
-          showBanner("err", result.error, true);
+          showBanner("err", result.error, false);
           sing.hidden = false;
         }
       } catch (err) {
-        showBanner("err", String(err), true);
+        showBanner("err", String(err), false);
         sing.hidden = false;
       } finally {
         controls.forEach(el => el.disabled = false);
-        sing.textContent = "Sing along";
+        sing.textContent = "Retry";
         sing.onclick = start;
       }
     };
@@ -940,6 +957,8 @@
       $("eyebrow").textContent = "Preparing tools…";
       goBtn.disabled = true;
       const ready = await window.pywebview.api.ready();
+      if (ready.language) window.lumenLanguage(ready.language);
+      $("keepSong").checked=ready.keep!==false;
       if (!ready.ok) {
         $("eyebrow").textContent = "Setup needed";
         showBanner("err", ready.error || "Could not start converter tools.", false);

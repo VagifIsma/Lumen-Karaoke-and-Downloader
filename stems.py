@@ -52,6 +52,7 @@ def safe_folder_name(name: str) -> str:
 
 class StemSeparator:
     def __init__(self) -> None:
+        self.flat_karaoke = False
         self.process: Optional[subprocess.Popen[str]] = None
 
     def cancel(self) -> None:
@@ -91,6 +92,8 @@ class StemSeparator:
         track = Path(source).stem
         label = "karaoke" if mode == "karaoke" else "stems"
         out_dir = os.path.join(dest_folder, f"{safe_folder_name(track)} ({label})")
+        if mode == "karaoke" and self.flat_karaoke:
+            out_dir = dest_folder
         os.makedirs(out_dir, exist_ok=True)
 
         with tempfile.TemporaryDirectory(prefix="lumen_demucs_") as work:
@@ -109,7 +112,7 @@ class StemSeparator:
                 raise RuntimeError("Cancelled")
             self._export(produced, out_dir, mode, fmt, quality, ffmpeg_exe)
 
-        on_progress(status="done", percent=100, text="Saved", filename=out_dir, output_dir=out_dir)
+        on_progress(status="done", percent=100, text="Saved", filename=out_dir, output_dir=out_dir, track_title=safe_folder_name(track))
         return out_dir
 
     def _args(

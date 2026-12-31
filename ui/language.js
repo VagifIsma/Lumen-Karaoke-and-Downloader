@@ -3,6 +3,12 @@
   const button = document.getElementById("language");
   let ru = false;
   try { ru = localStorage.getItem("lumen.lang") === "ru"; } catch {}
+  const requested = new URLSearchParams(location.search).get("lang");
+  if (["ru","en"].includes(requested) && document.getElementById("battle")) {
+    ru = requested === "ru";
+    try { localStorage.setItem("lumen.lang",requested); } catch {}
+    history.replaceState(null,"",location.pathname+location.hash);
+  }
   const strings = new Map(`
 No players yet. Choose the folder containing your karaoke folders or create a song with Sing along.|Библиотека пуста. Укажите папку с караоке или создайте песню через «Петь с текстом».
 Finish a karaoke split first.|Сначала разделите песню на вокал и минусовку.
@@ -70,6 +76,23 @@ Signalled ready|Готов петь
 Play the mix only with permission. Connected singers at the start receive a temporary copy.|Включайте повтор только с разрешения. Участники, подключённые на старте, получат временную копию.
 No survivors|Все выбыли
 ★ Perfect · ◆ Great · ● Good · ✕ Miss|★ Идеально · ◆ Отлично · ● Хорошо · ✕ Мимо
+No songs yet. Choose Karaoke to create a song.|Библиотека пуста. Выберите «Караоке», чтобы добавить песню.
+Song language|Язык песни
+Auto|Авто
+Keep in library after closing|Оставить в библиотеке после выхода
+Karaoke opens automatically. No song folder is created.|Караоке откроется автоматически. Отдельная папка для песни не создаётся.
+Karaoke opened.|Караоке открыто.
+Preparing karaoke…|Готовим караоке…
+Retry|Повторить
+Could not open the player. Retry.|Не удалось открыть плеер. Повторите попытку.
+Edit lyrics|Исправить текст
+Save lyrics|Сохранить текст
+Restore original|Вернуть исходный текст
+Correct the words in each line. The timing of unchanged words stays in place.|Исправьте слова в строках. Время неизменённых слов сохранится.
+Finish the round or recording before editing.|Перед редактированием завершите раунд или запись.
+Lyrics saved|Текст сохранён
+Changes last until Lumen closes.|Изменения действуют до закрытия Lumen.
+Use the library player to save corrections.|Чтобы сохранить правки, откройте песню через библиотеку.
 for Windows|для Windows
 Minimize|Свернуть
 Close|Закрыть
@@ -323,10 +346,14 @@ You left the room. Reload to rejoin.|Вы вышли из комнаты. Обн
     button.textContent = ru ? "EN" : "RU";
     update(document.body);
   }
-  button.onclick = () => {
-    ru = !ru;
+  window.lumenLanguage = language => {
+    ru = language === "ru";
     try { localStorage.setItem("lumen.lang", ru ? "ru" : "en"); } catch {}
     apply();
+  };
+  button.onclick = () => {
+    window.lumenLanguage(ru ? "en" : "ru");
+    if (document.getElementById("goBtn")) window.pywebview?.api?.set_language?.(document.documentElement.lang);
   };
   apply();
   new MutationObserver(changes => {

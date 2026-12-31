@@ -1,9 +1,11 @@
 import json
 import tempfile
 import unittest
+from itertools import pairwise
 from pathlib import Path
+from types import SimpleNamespace
 
-from karaoke import Karaoke, mark_fades, write_player
+from karaoke import Karaoke, mark_fades, timed_words, write_player
 
 
 class PlayerTest(unittest.TestCase):
@@ -28,6 +30,16 @@ class PlayerTest(unittest.TestCase):
         words = [[3, 4, "Return"], [10, 11, "Steady"]]
         mark_fades(samples, words)
         self.assertEqual(words, [[3, 4, "Return", True], [10, 11, "Steady"]])
+
+    def test_colliding_words_keep_independent_cues(self):
+        raw = [(1, 1, "One"), (1, 2, "two"), (1.8, 2.8, "three"), (3, 3, "four")]
+        segment = SimpleNamespace(
+            words=[SimpleNamespace(start=a, end=b, word=text) for a, b, text in raw]
+        )
+        words = timed_words([segment])
+        self.assertEqual([w[2] for w in words], ["One", "two", "three", "four"])
+        self.assertTrue(all(a < b for a, b, _ in words))
+        self.assertTrue(all(a[1] <= b[0] for a, b in pairwise(words)))
 
     def test_missing_pair(self):
         with tempfile.TemporaryDirectory() as root:

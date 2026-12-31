@@ -703,7 +703,7 @@ $("#export").onclick = async () => {
         color: tint(who),
       })),
     });
-    notify("Saved " + data.saved + " in the song folder.");
+    notify("✓ " + data.saved);
   } catch (e) {
     notify(e.message);
   } finally {

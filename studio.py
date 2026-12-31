@@ -19,7 +19,7 @@ import imageio_ffmpeg
 import qrcode
 from aiohttp import WSMsgType, web
 
-from karaoke import render_player
+from karaoke import render_player, track_file, track_title
 from phone_link import PhoneLink
 from video_export import export_video
 
@@ -101,17 +101,42 @@ class Studio:
         await self.stop_room()
         await self.runner.cleanup()
 
-    def open(self, folder):
+    def open(self, folder, language=None):
         url = asyncio.run_coroutine_threadsafe(
             self.register(Path(folder)), self.loop
         ).result(10)
-        return bool(url and webbrowser.open(url))
+        if not url:
+            return False
+        if language in ("en", "ru"):
+            url += "?lang=" + language
+        for base in (os.getenv("ProgramFiles"), os.getenv("LOCALAPPDATA")):
+            if base:
+                zen = Path(base) / "Zen Browser" / "zen.exe"
+                if zen.is_file():
+                    subprocess.Popen([str(zen), url])
+                    return True
+        return webbrowser.open(url)
 
     async def register(self, folder):
         preferred = str(folder) if folder.is_file() else None
         if preferred:
             folder = folder.parent
         first = None
+        library = self.root / "Library"
+        pages = list(library.glob("* (???).json"))
+        if preferred and Path(preferred).suffix == ".json":
+            pages.append(Path(preferred))
+        known = {v: k for k, v in self.songs.items()}
+        for page in pages:
+            if (
+                page.stem[-4:-1] not in ("mp3", "wav")
+                or not track_file(page, "instrumental").is_file()
+            ):
+                continue
+            key = known.setdefault(str(page), secrets.token_hex(8))
+            self.songs[key] = str(page)
+            if str(page) == preferred:
+                first = key
         for path in [folder, *folder.glob("* (karaoke)")]:
             for fmt in ("mp3", "wav"):
                 page = path / f"Sing along ({fmt}).html"
@@ -127,18 +152,27 @@ class Studio:
         if first:
             self.root.mkdir(parents=True, exist_ok=True)
             tmp = self.index.with_suffix(".tmp")
-            tmp.write_text(json.dumps(self.songs), encoding="utf8")
+            saved = {
+                k: v
+                for k, v in self.songs.items()
+                if Path(v).suffix != ".json" or Path(v).parent == library
+            }
+            tmp.write_text(json.dumps(saved), encoding="utf8")
             tmp.replace(self.index)
             return f"{self.base}/{self.key}/{first}/"
 
     def catalog(self):
         return {
-            k: Path(v).parent.name.removesuffix(" (karaoke)")
-            + " Â· "
-            + Path(v).stem[-5:]
+            k: track_title(Path(v)) + " · " + Path(v).stem[-5:]
             for k, v in self.songs.items()
             if Path(v).is_file()
         }
+
+    def _edit_file(self, song):
+        page = Path(self.songs[song])
+        if page.suffix == ".json":
+            return page.with_suffix(".edits")
+        return self.root / f"{song}.edits"
 
     def lookup(self, request):
         path = self.songs.get(request.match_info["song"])
@@ -151,16 +185,26 @@ class Studio:
         # Never serve imported HTML or scripts on the privileged player origin.
         raw = page.read_text(encoding="utf8")
         try:
-            words = json.JSONDecoder().raw_decode(raw.split("const words = ", 1)[1])[0]
-            features = (
-                json.JSONDecoder().raw_decode(raw.split("const features = ", 1)[1])[0]
-                if "const features = " in raw
-                else {}
-            )
+            if page.suffix == ".json":
+                words, features = json.loads(raw)
+            else:
+                words = json.JSONDecoder().raw_decode(
+                    raw.split("const words = ", 1)[1]
+                )[0]
+                features = (
+                    json.JSONDecoder().raw_decode(raw.split("const features = ", 1)[1])[
+                        0
+                    ]
+                    if "const features = " in raw
+                    else {}
+                )
         except (ValueError, IndexError):
             raise web.HTTPBadRequest(text="Regenerate this player in Lumen.")
+        edit = self._edit_file(request.match_info["song"])
+        if edit.exists():
+            features["corrections"] = json.loads(edit.read_text(encoding="utf8"))
         return web.Response(
-            text=render_player(page.parent, fmt, words, features),
+            text=render_player(page.parent, fmt, words, features, track_title(page)),
             content_type="text/html",
             headers={"Referrer-Policy": "no-referrer", "Cache-Control": "no-store"},
         )
@@ -170,7 +214,7 @@ class Studio:
         name = request.match_info["file"]
         if name not in (f"instrumental.{fmt}", f"vocals.{fmt}"):
             raise web.HTTPNotFound()
-        return web.FileResponse(page.parent / name)
+        return web.FileResponse(track_file(page, Path(name).stem))
 
     def state(self):
         return {
@@ -201,9 +245,26 @@ class Studio:
                 self.queue.append(data["id"])
             elif action == "pop" and self.queue:
                 self.queue.pop(0)
+            elif action == "lyrics" and data.get("id") in self.songs:
+                changes = data.get("changes")
+                if not isinstance(changes, dict) or not all(
+                    i.isdigit()
+                    and isinstance(text, str)
+                    and 0 < len(text.strip()) <= 400
+                    for i, text in changes.items()
+                ):
+                    raise ValueError("Invalid text")
+                edit = self._edit_file(data["id"])
+                if changes:
+                    tmp = edit.with_suffix(".edits.tmp")
+                    tmp.write_text(json.dumps(changes), encoding="utf8")
+                    tmp.replace(edit)
+                else:
+                    edit.unlink(missing_ok=True)
+                return web.json_response({"ok": True})
             elif action == "sample" and data.get("id") in self.songs:
                 page = Path(self.songs[data["id"]])
-                source = page.parent / ("instrumental." + page.stem[-4:-1])
+                source = track_file(page, "instrumental")
                 sample = await asyncio.to_thread(
                     subprocess.run,
                     [
@@ -242,7 +303,7 @@ class Studio:
                     file = await asyncio.to_thread(
                         export_video, Path(self.songs[data["id"]]), data
                     )
-                    return web.json_response({"saved": file.name})
+                    return web.json_response({"saved": str(file)})
                 finally:
                     self.exporting = False
         except (OSError, ValueError, RuntimeError) as exc:
@@ -398,7 +459,7 @@ class Studio:
             raise web.HTTPNotFound()
         page = Path(self.songs[key])
         return web.FileResponse(
-            page.parent / ("instrumental." + page.stem[-4:-1]),
+            track_file(page, "instrumental"),
             headers={"Cache-Control": "private, no-store"},
         )
 

@@ -36,9 +36,39 @@ def check(browser, root, server):
         'document.documentElement.lang==="ru" && document.querySelector("#library").textContent.includes("\u0411")'
     )
     page.click("#language")
-    page.goto(url)
+    page.evaluate("""() => {
+        window.launches=[];
+        window.pywebview={api:{
+          get_progress:async()=>({status:'done',karaoke_format:'wav'}),
+          sing_along:async(...args)=>{launches.push(args);return {ok:true}},
+          set_language:()=>{}
+        }};
+        window.lumenLanguage("ru");
+        state.audioMode="karaoke";syncLayout();
+        $("keepSong").checked=false;
+        $("lyricsLanguage").value="en";
+        startPoll();
+    }""")
+    page.wait_for_function(
+        "launches.length===1 && document.querySelector('#sing').hidden"
+    )
+    assert page.evaluate("launches") == [["ru", "en", False]]
+    assert page.is_hidden("#openFolderBtn") and page.is_hidden("#folderRow")
+    page.goto(url + "?lang=ru")
     page.wait_for_function("audio.readyState>=2 && !!roomState")
-    page.click("#language")
+    assert page.evaluate("document.documentElement.lang==='ru'")
+    page.click("#editLyrics")
+    page.locator(".correction input").first.fill("Fixed text.")
+    page.locator(".editBar button").first.click()
+    page.wait_for_function("lyric(0)==='Fixed text.' && !panel.open")
+    page.reload()
+    page.wait_for_function("lyric(0)==='Fixed text.' && lines[0].length===2")
+    assert page.evaluate("lines[0][0].start===0 && lines[0][1].end===1")
+    page.click("#editLyrics")
+    page.locator(".editBar button").last.click()
+    page.locator(".editBar button").first.click()
+    page.wait_for_function("lyric(0)==='First.' && !panel.open")
+    print("Automatic opening, language handoff and persistent lyric corrections passed")
     page.click("#sound")
     assert page.evaluate(
         "document.documentElement.lang==='ru' && $('#heading').textContent !== 'Sound & FX'"

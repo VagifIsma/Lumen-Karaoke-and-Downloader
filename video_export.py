@@ -71,9 +71,16 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text"
 
 
 def export_video(page, data):
-    fmt = page.stem[-4:-1]
-    audio = page.parent / f"instrumental.{fmt}"
-    with tempfile.TemporaryDirectory(dir=page.parent) as folder:
+    from karaoke import track_file, track_title
+
+    audio = track_file(page, "instrumental")
+    dest = page.parent
+    name = "Sing along"
+    if page.suffix == ".json":
+        dest = Path.home() / "Downloads"
+        dest.mkdir(exist_ok=True)
+        name = track_title(page) + " - Karaoke"
+    with tempfile.TemporaryDirectory(dir=dest) as folder:
         path = Path(folder)
         (path / "lyrics.ass").write_text(subtitles(data), encoding="utf-8-sig")
         cmd = [
@@ -108,10 +115,10 @@ def export_video(page, data):
         )
         if result.returncode:
             raise RuntimeError(result.stderr.decode(errors="replace")[-300:])
-        target = page.parent / "Sing along.mp4"
+        target = dest / f"{name}.mp4"
         i = 2
         while target.exists():
-            target = page.parent / f"Sing along {i}.mp4"
+            target = dest / f"{name} {i}.mp4"
             i += 1
         os.rename(path / "song.mp4", target)
         return target
