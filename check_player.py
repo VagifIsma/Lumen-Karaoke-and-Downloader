@@ -31,6 +31,20 @@ def check(browser, root, server):
     page.set_default_timeout(8000)
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto(Path("ui/index.html").resolve().as_uri())
+    page.evaluate("""() => {
+        window.pywebview={api:{
+          check_update:async()=>({version:"1.6.0",size:115000}),
+          install_update:async v=>{window.updateRequested=v;return {error:"busy"};}
+        }};
+        initUpdates({version:"1.5.0",installed:true});
+    }""")
+    page.wait_for_selector("#updates.available")
+    page.click("#updates")
+    assert "1.6.0" in page.inner_text("#updateVersion")
+    page.click("#updateAction")
+    page.wait_for_function("window.updateRequested==='1.6.0' && $('updateInfo').innerText.includes('Finish')")
+    page.click("#updateClose")
+    print("Update offer and busy guard passed")
     page.click("#language")
     assert page.evaluate(
         'document.documentElement.lang==="ru" && document.querySelector("#library").textContent.includes("\u0411")'

@@ -6,6 +6,7 @@ from importlib import import_module
 
 for package in (
     "app",
+    "updater",
     "studio",
     "webview",
     "torch",

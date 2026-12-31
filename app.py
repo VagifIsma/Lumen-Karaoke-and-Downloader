@@ -11,6 +11,8 @@ from typing import Any, Optional
 
 import webview
 
+import updater
+
 from converter import Converter
 from karaoke import Karaoke
 
@@ -41,6 +43,7 @@ class Api:
         self._work = Path(self._session.name) / "work"
         self._pending = None
         self._opening = threading.Lock()
+        self._update_lock = threading.Lock()
         self._karaoke = Karaoke()
         self._studio = None
         self._studio_lock = threading.Lock()
@@ -53,12 +56,39 @@ class Api:
     def ready(self) -> dict:
         tools = self.converter.ensure_tools()
         tools["folder"] = self.folder
+        tools["version"] = updater.VERSION
+        tools["installed"] = updater.installed()
         tools["keep"] = not (self._data / "session-only").exists()
         try:
             tools["language"] = (self._data / "language.txt").read_text().strip()
         except OSError:
             pass
         return tools
+
+    def check_update(self):
+        if not updater.installed():
+            return {"error": "source"}
+        try:
+            available = updater.latest()
+            return {"version": available["version"], "size": available["size"]} if available else {}
+        except (OSError, ValueError, KeyError, TypeError):
+            return {"error": "offline"}
+
+    def install_update(self, version):
+        if not self._window or not self._update_lock.acquire(blocking=False):
+            return {"error": "busy"}
+        try:
+            if (self.converter._busy or self._opening.locked()
+                    or self._studio and (self._studio.room or self._studio.exporting)):
+                return {"error": "busy"}
+            updater.start_update(version)
+            # Let the bridge return before tearing down the window and player.
+            threading.Timer(0.5, self.close).start()
+            return {"ok": True}
+        except (OSError, ValueError, KeyError, TypeError):
+            return {"error": "failed"}
+        finally:
+            self._update_lock.release()
 
     def set_language(self, language):
         if language in ("en", "ru"):

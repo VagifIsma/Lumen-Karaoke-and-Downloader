@@ -1,8 +1,12 @@
 # Lumen — Karaoke & Media Downloader
 
-[**Download Lumen for Windows x64**](https://github.com/VagifIsma/Lumen-Karaoke-and-Downloader/releases/latest/download/Lumen-Setup.exe) · [Release notes and SHA-256](https://github.com/VagifIsma/Lumen-Karaoke-and-Downloader/releases/latest)
+[**Download Lumen for Windows x64**](https://github.com/VagifIsma/Lumen-Karaoke-and-Downloader/releases/latest/download/Lumen-Setup.exe) · [**Update an existing installation**](https://github.com/VagifIsma/Lumen-Karaoke-and-Downloader/releases/latest/download/Lumen-Update.exe) · [Release notes and SHA-256](https://github.com/VagifIsma/Lumen-Karaoke-and-Downloader/releases/latest)
 
-Open **Lumen-Setup.exe**, click **Install**, then **Launch**. A per-user shortcut opens Lumen later. No manual Python setup is needed. The installer is unsigned. It needs internet access, Windows 10/11 x64, WebView2, .NET Framework 4.8 and approximately 3 GB of available space. It includes uv and downloads an isolated Python 3.12 and pinned CPU dependencies. The first song downloads the models. For NVIDIA acceleration use the source setup below.
+**Already have Lumen?** Save recordings, close the party room and exit Lumen. On older versions run **Lumen-Update.exe** once. Starting with 1.5, the installed app checks this repository’s latest stable release at startup. Click **Updates → Update & restart** to apply it. Lumen checks the download size and SHA-256 against the GitHub release metadata, verifies the staged app and restores replaced files on a failed installation. The update reuses the existing Python environment and keeps the library and settings. If the runtime requirements change, use the full installer. Temporary songs expire when the app closes. Neither executable is code-signed.
+
+**Уже установлен Lumen?** Сохраните записи, закройте комнату и приложение. Для перехода со старой версии один раз запустите **Lumen-Update.exe**. Начиная с 1.5, Lumen проверяет обновления при запуске. Нажмите **Обновления → Обновить и перезапустить**. Сохранённые песни и настройки останутся на месте. Временные песни удаляются при закрытии программы.
+
+**First installation**. Open **Lumen-Setup.exe**, click **Install**, then **Launch**. A per-user shortcut opens Lumen later. No manual Python setup is needed. The installer is unsigned. It needs internet access, Windows 10/11 x64, WebView2, .NET Framework 4.8 and approximately 3 GB of available space. It includes uv and downloads an isolated Python 3.12 and pinned CPU dependencies. The first song downloads the models. For NVIDIA acceleration use the source setup below.
 
 **Create karaoke tracks and download media on Windows.** Demucs separates vocals from the backing track. Whisper recognizes lyrics and times each word. Both AI models run locally after the initial download. Sing solo or invite friends to an online room, play party games and record your performance.
 
@@ -189,6 +193,8 @@ FFmpeg comes from [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg), s
 ## Build the Windows installer
 
 From the repository root run `powershell -File packaging/build.ps1` with the .NET Framework C# compiler available. The output goes to `.venv/release/Lumen-Setup.exe`. Pass `--verify` to the installer to populate a private verification folder beside it and test dependencies without creating shortcuts or uninstall entries.
+
+For each version update `VERSION` in `updater.py` and the version references in `packaging/Setup.cs` together. After verifying the full installer, run `packaging/check_update.ps1 -PreviousVersion 1.3.0` with the previous verified build available under `.venv/release/verification`. This checks rollback and migration in an isolated fixture. Publish `Lumen-Setup.exe`, `Lumen-Update.exe` and `SHA256SUMS.txt` together on a stable GitHub release tagged `vX.Y.Z`. The update package covers app files, UI and verification scripts. A different dependency lock or launcher requires a full installation. Source checkouts still use Git.
 
 ## Troubleshooting
 
