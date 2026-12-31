@@ -9,11 +9,35 @@ import tempfile
 from pathlib import Path
 from typing import Any, Callable, Optional
 
+import accelerator
+
 MODEL = "htdemucs"
 PERCENT_RE = re.compile(r"(\d+(?:\.\d+)?)%")
 
 
+def demucs_cached() -> bool:
+    try:
+        import yaml
+        from huggingface_hub import try_to_load_from_cache
+
+        repo = "adefossez/HTDemucs"
+        meta = try_to_load_from_cache(repo, MODEL + ".yaml")
+        if not isinstance(meta, str):
+            return False
+        models = yaml.safe_load(Path(meta).read_text(encoding="utf8"))["models"]
+        return bool(models) and all(isinstance(
+            try_to_load_from_cache(repo, f"{name}.safetensors"), str
+        ) for name in models)
+    except (OSError, ValueError, TypeError, KeyError, ImportError):
+        return False
+    except yaml.YAMLError:
+        return False
+
+
 def probe_device() -> dict[str, Any]:
+    gpu = accelerator.device()
+    if gpu:
+        return {"ok":True,"device":"cuda","device_name":gpu}
     try:
         import torch
 
@@ -104,7 +128,16 @@ class StemSeparator:
                 text="Loading Demucs… first run may download the model",
                 filename=os.path.basename(source),
             )
-            self._run(args, cancel_check, on_progress, device=str(device))
+            try:
+                self._run(args, cancel_check, on_progress, device=str(device))
+            except RuntimeError:
+                if device != "cuda" or cancel_check():
+                    raise
+                on_progress(text="GPU unavailable. Retrying on CPU…",percent=2)
+                # Keep any partial GPU output out of the CPU result.
+                work=str(Path(work)/"cpu")
+                args=self._args(source,work,mode,fmt,quality,"cpu")
+                self._run(args,cancel_check,on_progress,device="cpu")
             produced = self._collect(work)
             if not produced:
                 raise RuntimeError("Demucs finished but no stem files were created.")
@@ -137,8 +170,8 @@ class StemSeparator:
             "--filename",
             "{stem}.{ext}",
         ]
-        if device == "cuda":
-            args += ["--segment", "7"]
+        if device == "cuda" and accelerator.device():
+            args[:3] = [sys.executable, "-E", "-s", "-u", "-X", "utf8", accelerator.__file__, "separate"]
         if fmt == "mp3":
             bitrate = quality if quality in {"128", "192", "320"} else "192"
             args += ["--mp3", "--mp3-bitrate", bitrate, "--mp3-preset", "2"]
@@ -155,6 +188,9 @@ class StemSeparator:
         device: str,
     ) -> None:
         env = os.environ.copy()
+        # Skip remote metadata checks only if the complete HTDemucs bag is cached.
+        if demucs_cached():
+            env["HF_HUB_OFFLINE"] = "1"
         env["PYTHONUNBUFFERED"] = "1"
         env["PYTHONIOENCODING"] = "utf-8"
         self.process = subprocess.Popen(
@@ -165,6 +201,7 @@ class StemSeparator:
             encoding="utf-8",
             errors="replace",
             env=env,
+            creationflags=accelerator.HIDDEN,
             cwd=os.path.dirname(os.path.abspath(__file__)),
         )
         log_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "demucs.log")
@@ -197,11 +234,6 @@ class StemSeparator:
                     Path(log_path).write_text("\n".join(lines), encoding="utf-8")
                 except OSError:
                     pass
-                if "out of memory" in tail.lower() and device == "cuda":
-                    retry = [a if a != "cuda" else "cpu" for a in args]
-                    on_progress(text="GPU ran out of memory — retrying on CPU", percent=8)
-                    self._run(retry, cancel_check, on_progress, device="cpu")
-                    return
                 raise RuntimeError(tail or f"Demucs exited with code {code}.")
         finally:
             self.process = None

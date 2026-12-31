@@ -86,19 +86,24 @@ def timed_words(segments):
     return result
 
 
-def transcribe(vocals, language="auto"):
+def recognize(samples, language, device):
     from faster_whisper import WhisperModel
-    from faster_whisper.audio import decode_audio
     from huggingface_hub.errors import LocalEntryNotFoundError
 
-    samples = decode_audio(vocals, sampling_rate=16000)
+    options = {
+        "device": device,
+        "compute_type": "float16" if device == "cuda" else "int8",
+    }
+    errors = (OSError, ValueError, RuntimeError, LocalEntryNotFoundError)
     try:
-        model = WhisperModel("small", device="cpu", compute_type="int8")
-    except (OSError, ValueError, RuntimeError, LocalEntryNotFoundError):
-        # Preserve offline operation for users with the previous model cached.
-        model = WhisperModel(
-            "base", device="cpu", compute_type="int8", local_files_only=True
-        )
+        model = WhisperModel("small", local_files_only=True, **options)
+    except errors:
+        try:
+            model = WhisperModel("small", **options)
+        except errors:
+            if device == "cuda":
+                raise
+            model = WhisperModel("base", local_files_only=True, **options)
     segments, _ = model.transcribe(
         samples,
         language=None if language == "auto" else language,
@@ -110,7 +115,18 @@ def transcribe(vocals, language="auto"):
         vad_filter=True,
         vad_parameters={"min_silence_duration_ms": 900},
     )
-    words = timed_words(segments)
+    return timed_words(segments)
+
+
+def transcribe(vocals, language="auto", device="cpu"):
+    if device == "cuda":
+        import accelerator
+
+        _dlls = accelerator.load_libraries()
+    from faster_whisper.audio import decode_audio
+
+    samples = decode_audio(vocals, sampling_rate=16000)
+    words = recognize(samples, language, device)
     mark_fades(samples, words)
     from analysis_audio import profiles
 
@@ -197,6 +213,7 @@ class Karaoke:
     def cancel(self):
         with self.lock:
             if self.worker is not None:
+                self.cancelled = True
                 self.worker.kill()
 
     def build(self, folder, fmt, language="auto", destination=None, title=None):
@@ -206,17 +223,38 @@ class Karaoke:
                 "Both vocals and instrumental must still be in the output folder."
             )
         # Isolate inference from PyTorch and release model memory on completion.
-        with self.lock:
-            if self.worker is not None:
-                raise ValueError("Already preparing lyrics.")
-            self.worker = proc = subprocess.Popen(
-                [sys.executable, __file__, str(vocals), language],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-            )
-        try:
-            output, errors = proc.communicate()
+        import accelerator
+
+        for device in ("cuda", "cpu") if accelerator.device() else ("cpu",):
+            with self.lock:
+                if self.worker is not None:
+                    raise ValueError("Already preparing lyrics.")
+                self.cancelled = False
+                self.worker = proc = subprocess.Popen(
+                    [
+                        sys.executable,
+                        "-E",
+                        "-s",
+                        "-X",
+                        "utf8",
+                        __file__,
+                        str(vocals),
+                        language,
+                        device,
+                    ],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    creationflags=accelerator.HIDDEN,
+                )
+            try:
+                output, errors = proc.communicate()
+            finally:
+                with self.lock:
+                    self.worker = None
+                    if self.cancelled:
+                        raise ValueError("Cancelled.")
+            if proc.returncode and device == "cuda":
+                continue
             if proc.returncode:
                 detail = errors.decode(errors="replace").strip().splitlines()
                 if not detail:
@@ -232,14 +270,15 @@ class Karaoke:
             if destination is not None:
                 return store_track(folder, fmt, words, features, destination, title)
             return write_player(folder, fmt, words, features)
-        finally:
-            with self.lock:
-                self.worker = None
 
 
 if __name__ == "__main__":
     print(
         json.dumps(
-            transcribe(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else "auto")
+            transcribe(
+                sys.argv[1],
+                sys.argv[2] if len(sys.argv) > 2 else "auto",
+                sys.argv[3] if len(sys.argv) > 3 else "cpu",
+            )
         )
     )

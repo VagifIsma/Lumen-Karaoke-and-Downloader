@@ -431,6 +431,9 @@
     #updateBox footer {display:flex;gap:12px;justify-content:flex-end}
     #updateBox button {padding:10px 16px;background:#25435a;color:#eef6ff;border-radius:18px}
     #updateBox #updateAction {background:#9affdc;color:#102238;font-weight:600}
+    #gpuRow{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;color:#bdcfe0;flex-wrap:wrap}
+    #gpuToggle{border:1px solid #3b675e;padding:8px 14px;border-radius:18px;background:#13343b;color:#9affdc}
+    #gpuToggle:disabled{opacity:.55}
   </style>
 </head>
 <body>
@@ -547,6 +550,9 @@
             </div>
             <p class="hint" id="modeHint"></p>
           </label>
+          <div id="gpuRow" hidden><span id="gpuLabel" translate="no"></span>
+            <button type="button" id="gpuToggle"></button>
+          </div>
           <div id="songOptions" hidden>
             <label>Song language <select id="lyricsLanguage">
               <option value="auto">Auto</option><option value="ru">Русский</option><option value="en">English</option>
@@ -664,6 +670,7 @@
       } else if (youtube && state.info?.has_playlist) {
         $("playlistToggle").classList.add("show");
       }
+      $("gpuRow").hidden=!splitting || !state.gpuAvailable;
       $("songOptions").hidden=state.audioMode!=="karaoke";
       $("folderRow").hidden=state.audioMode==="karaoke";
       const hints = {
@@ -672,7 +679,7 @@
         karaoke: "Karaoke opens automatically. No song folder is created.",
       };
       let hint = hints[state.audioMode] || "";
-      if (state.audioMode === "stems" && state.deviceName) {
+      if (state.audioMode === "stems" && state.deviceName && !state.gpuAvailable) {
         hint += ` Uses your ${state.deviceName}.`;
       }
       $("modeHint").textContent = hint;
@@ -691,6 +698,7 @@
     }
 
     function updateGoLabel() {
+      $("gpuToggle").disabled = state.busy || !!state.installingGPU;
       if (state.busy) {
         goBtn.textContent = "Cancel";
         goBtn.classList.add("cancel");
@@ -966,6 +974,36 @@
       startPoll();
     });
 
+    function renderGPU() {
+      $("gpuLabel").textContent = state.deviceName;
+      $("gpuToggle").textContent = state.gpuEnabled ? "Use CPU" : state.gpuInstalled ? "Use NVIDIA" : "Enable NVIDIA · 2.3 GB";
+    }
+    $("gpuToggle").onclick = async () => {
+      if (state.busy || state.installingGPU) return;
+      const enabled = !state.gpuEnabled;
+      if (enabled && !state.gpuInstalled && !confirm(document.documentElement.lang==="ru"
+        ? "Скачать компоненты NVIDIA (около 2,3 ГБ)? Для установки нужно 10 ГБ свободного места. Не закрывайте Lumen."
+        : "Download NVIDIA components (about 2.3 GB)? Allow 10 GB of free space for setup. Keep Lumen open.")) return;
+      state.installingGPU = true;
+      $("gpuToggle").disabled = goBtn.disabled = $("updates").disabled = true;
+      $("gpuToggle").textContent = "Preparing acceleration…";
+      try {
+        const result = await window.pywebview.api.set_gpu(enabled);
+        if (result.name) {
+          state.gpuEnabled=enabled;
+          state.gpuInstalled=true;
+          state.deviceName=result.name;
+          hideBanner();
+        } else showBanner("err",result.error==="space"?"Free 10 GB for NVIDIA setup.":"Could not switch acceleration. Check your NVIDIA driver or use CPU.",false);
+      } catch {
+        showBanner("err","Could not switch acceleration. Check your NVIDIA driver or use CPU.",false);
+      } finally {
+        state.installingGPU=false;
+        $("gpuToggle").disabled = goBtn.disabled = $("updates").disabled = false;
+        renderGPU();
+      }
+    };
+
     function initUpdates(ready) {
       const badge = $("updates"), box = $("updateBox"), info = $("updateInfo");
       const action = $("updateAction"), close = $("updateClose");
@@ -1046,6 +1084,10 @@
       state.folder = ready.folder;
       state.stemsOk = Boolean(ready.stems_ok);
       state.deviceName = ready.device_name || "";
+      state.gpuAvailable = ready.gpu_available || ready.gpu_installed;
+      state.gpuInstalled = ready.gpu_installed;
+      state.gpuEnabled = ready.gpu_enabled;
+      renderGPU();
       $("folderLabel").textContent = ready.folder;
       setQualityOptions();
     });

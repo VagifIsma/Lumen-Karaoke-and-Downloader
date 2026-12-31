@@ -6,7 +6,9 @@
 
 **Уже установлен Lumen?** Сохраните записи, закройте комнату и приложение. Для перехода со старой версии один раз запустите **Lumen-Update.exe**. Начиная с 1.5, Lumen проверяет обновления при запуске. Нажмите **Обновления → Обновить и перезапустить**. Сохранённые песни и настройки останутся на месте. Временные песни удаляются при закрытии программы.
 
-**First installation**. Open **Lumen-Setup.exe**, click **Install**, then **Launch**. A per-user shortcut opens Lumen later. No manual Python setup is needed. The installer is unsigned. It needs internet access, Windows 10/11 x64, WebView2, .NET Framework 4.8 and approximately 3 GB of available space. It includes uv and downloads an isolated Python 3.12 and pinned CPU dependencies. The first song downloads the models. For NVIDIA acceleration use the source setup below.
+**First installation**. Open **Lumen-Setup.exe**, click **Install**, then **Launch**. A per-user shortcut opens Lumen later. No manual Python setup is needed. The installer is unsigned. It needs internet access, Windows 10/11 x64, WebView2, .NET Framework 4.8 and approximately 3 GB of available space. It includes uv and downloads an isolated Python 3.12 and pinned CPU dependencies. The first song downloads the models.
+
+**Optional NVIDIA acceleration**. In Karaoke or Stems, use the NVIDIA button to install GPU support once (2.3 GB download, 10 GB free space during installation). A compatible NVIDIA card and driver are required. Demucs separation and Whisper recognition run locally. If GPU processing fails, Lumen retries on the CPU. Switch back with **Use CPU** at any time between songs.
 
 **Create karaoke tracks and download media on Windows.** Demucs separates vocals from the backing track. Whisper recognizes lyrics and times each word. Both AI models run locally after the initial download. Sing solo or invite friends to an online room, play party games and record your performance.
 
@@ -70,7 +72,7 @@ Regular conversions and stem exports use Downloads by default. You can pick anot
 ## Sing along
 
 1. Choose a local recording or an authorized single video, select MP3 or WAV and **Karaoke**. Set **Song language** if known, or keep automatic detection. This setting is independent of RU / EN for the interface.
-2. Start processing. The first run downloads Whisper Small for local CPU recognition. If unavailable, a previously cached Base model can be used. The player opens automatically in Zen Browser if installed in its standard Windows location, otherwise in your default browser. The player starts in the desktop interface language.
+2. Start processing. The first run downloads Whisper Small for local recognition. If unavailable, a previously cached Base model can be used. The player opens automatically in Zen Browser if installed in its standard Windows location, otherwise in your default browser. The player starts in the desktop interface language.
 3. Press play. Use **Edit lyrics** to preview a vocal line, correct recognition errors and save. Replacing a word keeps its cue. Changing the word count redistributes time in the edited part of the line. **Restore original** followed by **Save lyrics** clears corrections. Guests receive updated lyrics. Singing, overlapping voices and long instrumental passages can still affect accuracy.
 
 **Storage**. No separate song folder is created in Downloads. With **Keep in library after closing** enabled, new tracks and timing data stay in one directory under `%LOCALAPPDATA%\Lumen\Library`. Clear the checkbox to use temporary storage. Temporary audio, timings and corrections are removed on normal shutdown. Explicit downloads, model caches and MP4 exports remain. Your choice is remembered for future runs. Existing song folders are left in place. Open them through **Karaoke library** to use the new editor.

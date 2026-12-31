@@ -8,13 +8,13 @@ using System.Windows.Forms;
 using System.Threading.Tasks;
 using Microsoft.Win32;
 [assembly: AssemblyTitle("Lumen Karaoke Studio")]
-[assembly: AssemblyVersion("1.5.0.0")]
+[assembly: AssemblyVersion("1.6.0.0")]
 [assembly: AssemblyCompany("Vagif Ismayilov")]
 class Lumen : Form {
     const string TitleText = "Lumen Karaoke Studio";
     const string Reg = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\LumenKaraokeStudio";
     static string InstallBase = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","LumenKaraoke");
-    static string Root = Path.Combine(InstallBase,"1.5.0");
+    static string Root = Path.Combine(InstallBase,"1.6.0");
     static string Python = @"env\Scripts\python.exe";
     static string ProgramFile = "Lumen.exe";
     static bool Test;
@@ -33,7 +33,7 @@ class Lumen : Form {
             Test = args.Length==1 && args[0]=="--verify";
             if(Test){
                 InstallBase=Path.Combine(Here,"verification");
-                Root=Path.Combine(InstallBase,"1.5.0");
+                Root=Path.Combine(InstallBase,"1.6.0");
             }
             Log=Path.Combine(InstallBase,"setup.log");
             if(args.Length==1 && args[0]=="--uninstall" && Here==Root){
@@ -114,7 +114,7 @@ class Lumen : Form {
                 MakeShortcut(Environment.SpecialFolder.Programs);
                 if(desktop.Checked)MakeShortcut(Environment.SpecialFolder.DesktopDirectory);
                 using(var k=Registry.CurrentUser.CreateSubKey(Reg)){
-                    k.SetValue("DisplayName",TitleText); k.SetValue("DisplayVersion","1.5.0");
+                    k.SetValue("DisplayName",TitleText); k.SetValue("DisplayVersion","1.6.0");
                     k.SetValue("DisplayIcon",Path.Combine(Root,ProgramFile));
                     k.SetValue("UninstallString","\""+Path.Combine(Root,ProgramFile)+"\" --uninstall");
                 }
@@ -172,6 +172,6 @@ class Lumen : Form {
         Stage("4 / 4   Checking the player, FFmpeg and voice models…");
         Run(Python,"-E -s verify_install.py");
         File.Copy(Application.ExecutablePath,Path.Combine(Root,ProgramFile),true);
-        File.WriteAllText(Path.Combine(Root,"lumen.version"),"1.5.0");
+        File.WriteAllText(Path.Combine(Root,"lumen.version"),"1.6.0");
     }
 }

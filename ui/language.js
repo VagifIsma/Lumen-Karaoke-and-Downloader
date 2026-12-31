@@ -77,6 +77,13 @@ Play the mix only with permission. Connected singers at the start receive a temp
 No survivors|Все выбыли
 ★ Perfect · ◆ Great · ● Good · ✕ Miss|★ Идеально · ◆ Отлично · ● Хорошо · ✕ Мимо
 No songs yet. Choose Karaoke to create a song.|Библиотека пуста. Выберите «Караоке», чтобы добавить песню.
+Use CPU|Перейти на процессор
+Use NVIDIA|Включить NVIDIA
+Enable NVIDIA · 2.3 GB|Ускорение NVIDIA · 2,3 ГБ
+Preparing acceleration…|Настраиваем ускорение…
+Free 10 GB for NVIDIA setup.|Освободите 10 ГБ для установки компонентов NVIDIA.
+Could not switch acceleration. Check your NVIDIA driver or use CPU.|Не удалось переключить ускорение. Проверьте драйвер NVIDIA или используйте процессор.
+GPU unavailable. Retrying on CPU…|Видеокарта недоступна. Повторяем на процессоре…
 Song language|Язык песни
 Auto|Авто
 Keep in library after closing|Оставить в библиотеке после выхода

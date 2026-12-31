@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ctypes
 import os
+import subprocess
 import sys
 import tempfile
 import threading
@@ -11,8 +12,8 @@ from typing import Any, Optional
 
 import webview
 
+import accelerator
 import updater
-
 from converter import Converter
 from karaoke import Karaoke
 
@@ -57,6 +58,9 @@ class Api:
         tools = self.converter.ensure_tools()
         tools["folder"] = self.folder
         tools["version"] = updater.VERSION
+        tools["gpu_available"] = accelerator.available()
+        tools["gpu_enabled"] = bool(accelerator.device())
+        tools["gpu_installed"] = bool(accelerator.device(ignore_disabled=True))
         tools["installed"] = updater.installed()
         tools["keep"] = not (self._data / "session-only").exists()
         try:
@@ -64,6 +68,27 @@ class Api:
         except OSError:
             pass
         return tools
+
+    def set_gpu(self, enabled):
+        if not self._update_lock.acquire(blocking=False):
+            return {"error": "busy"}
+        try:
+            if self.converter._busy or self._opening.locked():
+                return {"error": "busy"}
+            off = accelerator.PACK / "disabled"
+            if enabled:
+                name = accelerator.device(ignore_disabled=True) or accelerator.install()
+                off.unlink(missing_ok=True)
+            elif accelerator.device(ignore_disabled=True):
+                off.touch()
+                name = "CPU"
+            else:
+                return {"error": "unavailable"}
+            return {"name": name}
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+            return {"error": "space" if str(exc) == "Space" else "unavailable"}
+        finally:
+            self._update_lock.release()
 
     def check_update(self):
         if not updater.installed():

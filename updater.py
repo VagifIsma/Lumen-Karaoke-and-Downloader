@@ -10,7 +10,7 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
-VERSION = "1.5.0"
+VERSION = "1.6.0"
 REPO = "VagifIsma/Lumen-Karaoke-and-Downloader"
 LATEST = f"https://api.github.com/repos/{REPO}/releases/latest"
 ASSET = "Lumen-Update.exe"

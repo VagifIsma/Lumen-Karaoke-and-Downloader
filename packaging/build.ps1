@@ -12,7 +12,7 @@ Expand-Archive -LiteralPath $uvZip -DestinationPath $tools -Force
 if (!(Test-Path "$tools\uv-LICENSE.txt")) {
     Invoke-WebRequest 'https://raw.githubusercontent.com/astral-sh/uv/0.14.0/LICENSE-MIT' -OutFile "$tools\uv-LICENSE.txt"
 }
-$core = @('app.py','updater.py','analysis_audio.py','converter.py','stems.py','karaoke.py','studio.py','phone_link.py','video_export.py','ui','LICENSE','packaging\windows.txt' ,'packaging\verify_install.py')
+$core = @('app.py','accelerator.py','updater.py','analysis_audio.py','converter.py','stems.py','karaoke.py','studio.py','phone_link.py','video_export.py','ui','LICENSE','packaging\windows.txt' ,'packaging\verify_install.py')
 $files = $core + @("$tools\uv.exe","$tools\uv-LICENSE.txt")
 Compress-Archive -Path $files -DestinationPath "$build\payload.zip" -Force
 $compiler = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"

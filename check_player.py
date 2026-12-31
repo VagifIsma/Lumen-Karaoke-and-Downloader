@@ -42,9 +42,22 @@ def check(browser, root, server):
     page.click("#updates")
     assert "1.6.0" in page.inner_text("#updateVersion")
     page.click("#updateAction")
-    page.wait_for_function("window.updateRequested==='1.6.0' && $('updateInfo').innerText.includes('Finish')")
+    page.wait_for_function(
+        "window.updateRequested==='1.6.0' && $('updateInfo').innerText.includes('Finish')"
+    )
     page.click("#updateClose")
     print("Update offer and busy guard passed")
+    page.evaluate("""() => {
+      state.audioMode="karaoke";state.stemsOk=true;state.gpuAvailable=true;
+      state.gpuInstalled=true;state.gpuEnabled=true;state.deviceName="Test GPU";
+      window.pywebview.api.set_gpu=async on=>({name:on?"Test GPU":"CPU"});
+      renderGPU();syncLayout();
+    }""")
+    page.click("#gpuToggle")
+    page.wait_for_function("!state.gpuEnabled && $('gpuLabel').textContent==='CPU'")
+    page.click("#gpuToggle")
+    page.wait_for_function("state.gpuEnabled && $('gpuLabel').textContent==='Test GPU'")
+    print("GPU selector passed")
     page.click("#language")
     assert page.evaluate(
         'document.documentElement.lang==="ru" && document.querySelector("#library").textContent.includes("\u0411")'
