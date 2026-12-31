@@ -83,6 +83,7 @@ def check(browser, root, server):
         phone.goto(server.room["url"])
         phone.fill("#name", "Guest")
         phone.click("#join")
+        phone.click("summary")
         phone.click("#add")
         phone.click("#mic")
         page.wait_for_function("hasPhones()")

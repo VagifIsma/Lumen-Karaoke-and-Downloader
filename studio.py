@@ -11,6 +11,7 @@ import socket
 import ssl
 import subprocess
 import threading
+import time
 import webbrowser
 from pathlib import Path
 
@@ -45,7 +46,8 @@ class Studio:
         self.songs = {}
         self.queue = []
         self.guests = {}
-        self.hosts = set()
+        self.owner = self.shared = self.chart = self.clock = None
+        self.seats = {}
         self.site = None
         self.room = None
         self.probe = None
@@ -94,8 +96,6 @@ class Studio:
 
     async def shutdown(self):
         await self.stop_room()
-        for ws in list(self.hosts):
-            await ws.close()
         await self.runner.cleanup()
 
     def open(self, folder):
@@ -131,7 +131,7 @@ class Studio:
     def catalog(self):
         return {
             k: Path(v).parent.name.removesuffix(" (karaoke)")
-            + " · "
+            + " Â· "
             + Path(v).stem[-5:]
             for k, v in self.songs.items()
             if Path(v).is_file()
@@ -175,7 +175,11 @@ class Studio:
             "queue": self.queue,
             "room": self.room,
             "guests": sorted(
-                (g for g in self.guests.values() if "name" in g),
+                (
+                    {k: v for k, v in g.items() if k not in ("seat", "transport")}
+                    for g in self.guests.values()
+                    if "name" in g
+                ),
                 key=lambda g: g["slot"],
             ),
         }
@@ -249,18 +253,74 @@ class Studio:
             )
         return web.Response(body=result.stdout, content_type="audio/mpeg")
 
+    async def broadcast(self, message, exclude=None):
+        # A slow receiver must not build an ever-growing backlog of old vocals.
+        for peer, guest in list(self.guests.items()):
+            if peer is exclude or "name" not in guest or peer.closed:
+                continue
+            try:
+                if isinstance(message, bytes):
+                    if guest["transport"].get_write_buffer_size() < 65536:
+                        await peer.send_bytes(message)
+                else:
+                    await peer.send_json(message)
+            except (ConnectionError, RuntimeError):
+                continue
+
     async def live(self, request):
-        if request.headers.get("Origin") != self.base:
+        song = request.query.get("song")
+        if (
+            request.headers.get("Origin") != self.base
+            or song not in self.songs
+            or not self.room
+        ):
             raise web.HTTPForbidden()
-        ws = web.WebSocketResponse(heartbeat=15)
+        ws = web.WebSocketResponse(heartbeat=10, max_msg_size=4 * 1024 * 1024)
         await ws.prepare(request)
-        self.hosts.add(ws)
+        if self.owner:
+            await self.owner.close(code=4001, message=b"Another player is now hosting")
+        self.owner = ws
+        self.shared = song
+        self.chart = None
+        self.clock = None
         try:
-            async for _ in ws:
-                pass
+            await ws.send_json({"mode": self.room["mode"]})
+            async for msg in ws:
+                if ws is not self.owner or not self.room:
+                    break
+                if msg.type == WSMsgType.BINARY and len(msg.data) == 2048:
+                    if self.room["mode"] == "together":
+                        await self.broadcast(bytes([6, 0]) + msg.data)
+                if msg.type != WSMsgType.TEXT:
+                    continue
+                data = json.loads(msg.data)
+                if "chart" in data:
+                    self.chart = {"chart": data["chart"], "song": song}
+                    await self.broadcast(self.chart)
+                if "clock" in data:
+                    self.clock = {"clock": data["clock"], "stamp": time.monotonic()}
+                    await self.broadcast(self.clock)
+                if data.get("mode") in ("blind", "together"):
+                    self.room["mode"] = data["mode"]
+                    await self.broadcast({"mode": data["mode"]})
+                    await ws.send_json({"mode": data["mode"]})
         finally:
-            self.hosts.discard(ws)
+            if self.owner is ws:
+                self.owner = None
+                self.shared = self.clock = self.chart = None
+                await self.broadcast({"offline": True})
         return ws
+
+    async def backing(self, request):
+        # Only the currently hosted instrumental is reachable from the guest network.
+        key = request.match_info["id"]
+        if key != self.shared or not self.room:
+            raise web.HTTPNotFound()
+        page = Path(self.songs[key])
+        return web.FileResponse(
+            page.parent / ("instrumental." + page.stem[-4:-1]),
+            headers={"Cache-Control": "private, no-store"},
+        )
 
     async def start_room(self, online=False):
         ip = "127.0.0.1" if online else private_ip()
@@ -279,6 +339,7 @@ class Studio:
 
         app.router.add_get(f"/{token}/", join)
         app.router.add_get(f"/{token}/voice", self.voice)
+        app.router.add_get(f"/{token}/track/{{id}}", self.backing)
         self.site = web.AppRunner(app, access_log=None)
         try:
             await self.site.setup()
@@ -295,6 +356,7 @@ class Studio:
             qrcode.make(url).save(png, format="PNG")
             self.room = {
                 "online": online,
+                "mode": "blind",
                 "ready": not online,
                 "url": url,
                 "qr": base64.b64encode(png.getvalue()).decode(),
@@ -332,63 +394,123 @@ class Studio:
             self.probe.cancel()
             await asyncio.gather(self.probe, return_exceptions=True)
             self.probe = None
+        self.room = None
+        self.seats.clear()
+        if self.owner:
+            await self.owner.close(code=4000)
+        await asyncio.gather(
+            *(ws.close(code=4000) for ws in list(self.guests)), return_exceptions=True
+        )
         if self.link:
             await self.link.close()
             self.link = None
-        for ws in list(self.guests):
-            await ws.close()
         if self.site:
             await self.site.cleanup()
         self.site = self.room = None
 
     async def voice(self, request):
-        if (
-            not self.room
-            or request.headers.get("Origin") != self.origin
-            or len(self.guests) >= 6
-        ):
+        if not self.room or request.headers.get("Origin") != self.origin:
             raise web.HTTPForbidden()
-        ws = web.WebSocketResponse(max_msg_size=16384, heartbeat=15)
-        await ws.prepare(request)
-        slot = next(
-            i for i in range(6) if all(g["slot"] != i for g in self.guests.values())
+        now = time.monotonic()
+        self.seats = {
+            token: pair for token, pair in self.seats.items() if pair[1] > now
+        }
+        resume = request.query.get("seat", "")
+        # A device can recover connectivity before the old socket's heartbeat expires.
+        previous = next(
+            (
+                peer
+                for peer, profile in self.guests.items()
+                if profile["seat"] == resume
+            ),
+            None,
         )
-        guest = self.guests[ws] = {"slot": slot}
-        await ws.send_json({"songs": self.catalog(), "slot": slot})
+        if previous is not None:
+            old = self.guests.pop(previous)
+            self.seats[resume] = (old["slot"], now + 30)
+            asyncio.create_task(previous.close(code=4000))
+        active = {g["slot"] for g in self.guests.values()}
+        reserved = {pair[0] for pair in self.seats.values()}
+        if resume in self.seats:
+            slot = self.seats.pop(resume)[0]
+        else:
+            slot = next((i for i in range(6) if i not in active | reserved), None)
+        if slot is None:
+            raise web.HTTPServiceUnavailable(text="Room full")
+        ws = web.WebSocketResponse(max_msg_size=16384, heartbeat=10)
+        seat = secrets.token_urlsafe(18)
+        guest = self.guests[ws] = {
+            "slot": slot,
+            "transport": request.transport,
+            "seat": seat,
+        }
         try:
+            await ws.prepare(request)
+            await ws.send_json(
+                {
+                    "songs": self.catalog(),
+                    "slot": slot,
+                    "seat": seat,
+                    "mode": self.room["mode"],
+                }
+            )
             async for msg in ws:
+                if not self.room or ws not in self.guests:
+                    break
                 if msg.type == WSMsgType.TEXT:
                     try:
                         data = json.loads(msg.data)
                     except ValueError:
                         break
-                    if not isinstance(data, dict) or not isinstance(
-                        data.get("add", ""), str
-                    ):
+                    if not isinstance(data, dict):
                         break
-                    if "name" in data and data.get("color") in range(6):
+                    if type(data.get("ping")) in (float, int):
+                        await ws.send_json(
+                            {"pong": data["ping"], "stamp": time.monotonic()}
+                        )
+                    if (
+                        "name" in data
+                        and type(data.get("color")) is int
+                        and data["color"] in range(6)
+                    ):
                         guest.update(
                             name=str(data["name"])[:18] or f"Guest {slot + 1}",
-                            color=int(data["color"]),
+                            color=data["color"],
                         )
-                        await ws.send_json({"joined": True})
-                    if (
-                        "name" in guest
-                        and data.get("add") in self.songs
-                        and len(self.queue) < 100
-                    ):
-                        self.queue.append(data["add"])
-                        await ws.send_json({"queued": True})
+                        await ws.send_json({"joined": True, "mode": self.room["mode"]})
+                        if self.chart:
+                            await ws.send_json(self.chart)
+                        if self.clock:
+                            await ws.send_json(self.clock)
+                    if "name" in guest:
+                        if "ready" in data:
+                            guest["ready"] = bool(data["ready"])
+                        if "mic" in data:
+                            guest["mic"] = bool(data["mic"])
+                        if (
+                            isinstance(data.get("add"), str)
+                            and data["add"] in self.songs
+                            and len(self.queue) < 100
+                        ):
+                            self.queue.append(data["add"])
+                            await ws.send_json({"queued": True})
                 elif (
                     msg.type == WSMsgType.BINARY
                     and "name" in guest
-                    and len(msg.data) == 2048
+                    and len(msg.data) == 2056
                 ):
-                    for host in list(self.hosts):
-                        try:
-                            await host.send_bytes(bytes([slot, 0]) + msg.data)
-                        except ConnectionError:
-                            self.hosts.discard(host)
+                    if not self.owner or self.owner.closed:
+                        continue
+                    try:
+                        await self.owner.send_bytes(bytes([slot, 0]) + msg.data)
+                    except (ConnectionError, RuntimeError):
+                        continue
+                    if self.room["mode"] == "together":
+                        await self.broadcast(
+                            bytes([slot, 0]) + msg.data[8:], exclude=ws
+                        )
         finally:
-            self.guests.pop(ws, None)
+            removed = self.guests.pop(ws, None)
+            if removed and self.room and "name" in guest and ws.close_code != 4002:
+                self.seats[seat] = (slot, time.monotonic() + 30)
         return ws

@@ -6,7 +6,7 @@ Open **Lumen-Setup.exe**, click **Install**, then **Launch**. A per-user shortcu
 
 **Turn a recording into a karaoke player on Windows.** Separate the vocals, play the instrumental and follow a bouncing ball from word to word. See the next two lines and who sings them before they scroll into place.
 
-[Quick start](#getting-started) · [Create a karaoke track](#sing-along) · [Record](#record-and-save) · [Play](#play-a-round) · [Party](#party-on-wi-fi) · [How it works](#how-it-works) · [Original project](https://github.com/rbertinc/youtube-to-mp3)
+[Quick start](#getting-started) · [Create a karaoke track](#sing-along) · [Online party](#play-from-different-locations) · [Record](#record-and-save) · [Play](#play-a-round) · [Party](#party-on-wi-fi) · [How it works](#how-it-works) · [Original project](https://github.com/rbertinc/youtube-to-mp3)
 
 ![Silent demo of the ball landing on each word as the lyrics advance](docs/screenshots/sing-along.gif)
 
@@ -107,24 +107,32 @@ The computer mic scores whoever is assigned to the current part. Everyone receiv
 
 The standalone HTML supports offline lyrics, the guide track with the matching vocals file, and microphone-only recording in browsers that grant access. The library, mixed recording, MP3 conversion, party room and MP4 render require the local app. Regenerate older songs for reference pitch and voice grouping.
 
-### Phone microphones without certificate setup
+### Play from different locations
 
-On the computer choose **Party → Enable phone mics online**. The first use downloads a checksum-verified copy of cloudflared. Lumen starts a temporary [Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) for the guest page and audio socket only. Wait for the QR. DNS can take several minutes. If the link fails, stop the room and use local mode instead.
+**Party → Start online room** opens a temporary [Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/). The first use downloads cloudflared and verifies its checksum. Keep the Windows app and host tab open while waiting for the QR. The address can take several minutes to become reachable. If activation fails, stop the room and try again.
 
-Ask guests to scan the QR, tap **Join room**, then **Start mic** and grant microphone access. Leave the phone page open. On the computer choose **Use joined singers**, then **Pitch challenge → Phone mics** or **Record → Phone mics only**. Headphones help reduce feedback.
+1. Send **Copy invite** privately to friends or show them the QR. Guests can use different internet connections. They open the link in a browser, enter a name, tap **Join room** and **Start mic**. Wear headphones and keep the tab visible. Tap **Tap to hear the song** if the browser blocks playback.
+2. The host can click **Join with computer mic** or just run the room. Allow up to six singers total. Wait for **Ready** and **Mic on**, then choose **Use joined singers**. Adjust **Parts** if needed.
+3. Choose **Blind** or **Together**. Press Play for free singing or **Pitch challenge → Room singers** for a scored round. Each device plays the backing locally and follows host play, pause and seek changes. Guests see upcoming lyrics, assignments, scores and final rankings. The game uses the playback position captured with each guest's mic packet to score it. Internet delay is still audible when monitoring voices.
+4. After a brief disconnect the guest page retries and the server reserves the slot for 30 seconds. Tap **Start mic** again. Choose **Stop room** when finished.
 
-This optional preview uses the internet. Song titles, guest names, queue requests and live microphone audio pass through Cloudflare. Anyone with the URL can join until you stop the room. Share it only with the group. Tell everyone before recording. Choose **Stop room** when finished. Quick Tunnels are temporary and availability depends on Cloudflare.
+| Mode | What singers hear |
+| --- | --- |
+| **Blind** (default) | The backing track. The server sends no live voices to other guests. The host still receives audio for scoring and can record it. |
+| **Together** | The backing and the other singers, without playing their own mic back to them. Guests can adjust the volume of other singers. |
+
+The host can switch modes live. In both modes, **Record** can capture all active microphones. Tell everyone before recording. Only share recordings you have permission to share. Anyone with the invite can join. The current instrumental, timed lyrics, library titles, guest names, scores, requests and mic audio travel through Cloudflare. The guest server has no route for original vocal tracks or saved takes. This temporary service depends on Cloudflare availability.
 
 ### Party on Wi-Fi
 
-1. On the computer, open **Party → Start room** on a trusted private network. Keep Lumen and the player open. The QR grants access to the song titles and request queue for this room. Keep it within the group.
+1. On the computer, open **Party → Start room** on a trusted private network. Keep Lumen and the player open. The QR grants access to the current instrumental, lyrics, titles and request queue. Keep it within the group.
 2. Up to six guests scan the QR, enter names, choose colors and request songs. Use **Use joined singers** on the computer before editing parts. This rebuilds the assignments.
 3. For individual live microphones, the phone browser needs trusted HTTPS. Without it the room runs in queue mode and the computer mic still works. Supply a trusted TLS certificate chain and its matching key as `cert.pem` and `key.pem` in `%LOCALAPPDATA%\Lumen`. Set `LUMEN_TLS_HOST` before launch to a certificate hostname resolving to the computer on the phones. Set `LUMEN_LAN_IP` to select a private IPv4 interface if needed. Keep the key private.
-4. With HTTPS, tap **Start mic** on each phone, allow audio capture and keep the page visible. Select **Phone mics** in the challenge. The room sends live audio to connected Lumen host players, where it can be scored and recorded. Stop the mics and use **Stop room** when finished.
+4. With HTTPS, tap **Start mic** on each phone, allow audio capture and keep the page visible. Select **Room singers** in the challenge. The room sends live audio to connected Lumen host players, where it can be scored and recorded. Stop the mics and use **Stop room** when finished.
 
 ### Verification
 
-Run `python -m unittest -v` inside the configured environment. For the optional browser check install Playwright there and run `python check_player.py` with Edge installed. It uses temporary files, test tones, virtual microphones and a second loopback browser page. It does not test a physical phone, router, or real vocal performance.
+Run `python -m unittest -v` inside the configured environment. For the optional browser check install Playwright there and run `python check_player.py` with Edge installed. It uses temporary files, test tones, virtual microphones and a second loopback browser page. Run `python check_party.py` for an additional host and two-guest round covering audio routing, synchronization, scoring and reconnection. By default these checks use virtual devices on loopback. To route both guest sessions over public HTTPS, run `python check_party.py --online`. It creates a temporary Cloudflare link with generated test signals and simulated microphones only. Physical devices on separate networks still need a manual check.
 
 ## How it works
 

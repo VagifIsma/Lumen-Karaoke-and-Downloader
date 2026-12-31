@@ -1,4 +1,4 @@
-// Audio routing. Microphones feed the recorders and meters, never the speakers.
+// Monitor remote voices only in Together mode. Never route the local mic to its own speaker.
 const hosted = location.hostname === "127.0.0.1";
 const songId = location.pathname.split("/").at(-2);
 const vocal = $("#vocal"),
@@ -61,7 +61,7 @@ async function localMic() {
   mic = { stream, meter: inputNode(ctx.createMediaStreamSource(stream)) };
 }
 function release() {
-  if (!recorders && !challenge && mic) {
+  if (!recorders && !challenge && !hostCapture && mic) {
     mic.stream.getTracks().forEach((t) => t.stop());
     mic.meter.disconnect();
     mic = null;
@@ -272,35 +272,36 @@ function grade(hz, reference) {
   return error < 0.5 ? 3 : error < 1 ? 2 : error < 2 ? 1 : 0;
 }
 const grades = ["Miss", "Good", "Great", "Perfect"];
-function score() {
-  if (!challenge || audio.paused || audio.seeking) return;
-  const t = audio.currentTime;
-  const index = Math.floor((t - (challenge.phones ? 0.15 : 0.06)) * 10);
-  if (challenge.seen.has(index)) return;
-  challenge.seen.add(index);
+function scoreSample(i, t, measure) {
+  const p = challenge.players[i],
+    index = Math.floor(t * 10);
+  if (!p || p.seen.has(index)) return;
   const ref = features.notes[index];
   if (!ref) return;
-  const line = lines[shown];
-  if (!line || t - delay < line[0].start - 0.1 || t - delay > line.at(-1).end + 0.25) return;
-  const who = rows[shown].who;
-  const feedback = [];
+  const n = lines.findIndex(
+    (line) => t - delay >= line[0].start - 0.05 && t - delay <= line.at(-1).end + 0.05,
+  );
+  if (n < 0 || (rows[n].who !== -1 && rows[n].who !== i)) return;
+  p.seen.add(index);
+  const g = grade(measure(), ref);
+  p.total++;
+  p.hits += g;
+  p.combo = g ? p.combo + 1 : 0;
+  p.streak = Math.max(p.streak, p.combo);
+  p.points += [0, 30, 65, 100][g] * Math.min(4, 1 + Math.floor(p.combo / 15));
+  $("#gameNote").textContent = p.name + " · " + grades[g] + " ×" + p.combo;
+  challenge.glow = Math.max(challenge.glow, g / 3);
+  $("#points").textContent = challenge.players.map((p) => p.name + " " + p.points).join(" · ");
+}
+function score() {
+  if (!challenge || audio.paused || audio.seeking || !mic) return;
   challenge.players.forEach((p, i) => {
-    if (who !== -1 && who !== i) return;
-    const meter = challenge.phones ? remote.get(i)?.meter : mic?.meter;
-    if (!meter) return;
-    meter.getFloatTimeDomainData(challenge.buffer);
-    const hz = frequency(challenge.buffer, ctx.sampleRate);
-    const g = grade(hz, ref);
-    p.total++;
-    p.hits += g;
-    p.combo = g ? p.combo + 1 : 0;
-    p.streak = Math.max(p.streak, p.combo);
-    p.points += [0, 30, 65, 100][g] * Math.min(4, 1 + Math.floor(p.combo / 15));
-    feedback.push(names[i] + " · " + grades[g] + " ×" + p.combo);
-    challenge.glow = Math.max(challenge.glow, g / 3);
+    if (challenge.phones && i !== hostSeat) return;
+    scoreSample(i, audio.currentTime - 0.06, () => {
+      mic.meter.getFloatTimeDomainData(challenge.buffer);
+      return frequency(challenge.buffer, ctx.sampleRate);
+    });
   });
-  $("#gameNote").textContent = feedback.join("   ");
-  $("#points").textContent = challenge.players.map((p, i) => names[i] + " " + p.points).join("   ·   ");
 }
 async function playGame(phones) {
   panel.close();
@@ -308,12 +309,13 @@ async function playGame(phones) {
     await initAudio();
     if (!phones) await localMic();
     else if (
-      !Array.from({ length: count }, (_, i) => remote.get(i)).every(
-        (r) => r && performance.now() - r.last < 1500,
-      )
+      !Array.from({ length: count }, (_, i) =>
+        i === hostSeat && hostCapture ? { last: performance.now() } : remote.get(i),
+      ).every((r) => r && performance.now() - r.last < 1500)
     ) {
       throw Error("Start a live phone mic for each singer first.");
     }
+    board = "";
     challenge = {
       phones,
       seen: new Set(),
@@ -321,7 +323,7 @@ async function playGame(phones) {
       glow: 0,
       players: names
         .slice(0, count)
-        .map((name) => ({ name, points: 0, total: 0, hits: 0, combo: 0, streak: 0 })),
+        .map((name) => ({ name, seen: new Set(), points: 0, total: 0, hits: 0, combo: 0, streak: 0 })),
     };
     $("#parts").disabled = true;
     $("#battle").textContent = "Finish round";
@@ -342,9 +344,26 @@ function results() {
   $("#battle").textContent = "Pitch challenge";
   $("#parts").disabled = false;
   $("#points").textContent = $("#gameNote").textContent = "";
-  show("Round results");
   const accuracy = (p) => (p.total ? p.hits / (3 * p.total) : 0);
   players.sort((a, b) => accuracy(b) - accuracy(a) || b.points - a.points);
+  board =
+    "Results · accuracy\n" +
+    players
+      .map(
+        (p, i) =>
+          i +
+          1 +
+          ". " +
+          p.name +
+          " · " +
+          (p.total ? Math.round(accuracy(p) * 100) + "%" : "—") +
+          " · " +
+          p.points +
+          " pts",
+      )
+      .join("\n");
+  publishClock();
+  show("Round results");
   element("h3", content, players[0].hits ? "Top accuracy · " + players[0].name : "No matching notes");
   for (const p of players) {
     const line = element("div", content);
@@ -383,7 +402,22 @@ $("#battle").onclick = () => {
   );
   const actions = element("p", content);
   button(actions, "Computer mic", () => playGame(false));
-  if (hasPhones()) button(actions, "Phone mics", () => playGame(true));
+  if (hasPhones())
+    button(actions, "Room singers", async () => {
+      const state = await control("list");
+      if (
+        state.guests.length + (hostCapture ? 1 : 0) !== count ||
+        state.guests.some((g, i) => g.slot !== i || !g.ready || !g.mic)
+      ) {
+        element(
+          "p",
+          content,
+          "Wait for each guest to be ready with mic on, then use Party → Use joined singers.",
+        );
+        return;
+      }
+      playGame(true);
+    });
 };
 audio.addEventListener("ended", async () => {
   const wasRecording = !!recorders;
@@ -564,32 +598,210 @@ $("#export").onclick = async () => {
 function hasPhones() {
   return [...remote.values()].some((input) => performance.now() - input.last < 1500);
 }
+let voiceMode = "blind",
+  hostCapture = null,
+  hostSeat = -1,
+  board = "",
+  sending = false;
+function publish(data) {
+  if (live?.readyState === 1) live.send(JSON.stringify(data));
+}
+function publishChart() {
+  publish({
+    chart: {
+      title: $("h1").textContent,
+      rows: rows.map(({ who }, i) => ({
+        words: lines[i],
+        who,
+        name: label(who),
+        color: tint(who),
+      })),
+    },
+  });
+}
+function publishClock() {
+  if (live?.readyState !== 1) return;
+  const scores = challenge?.players
+    .map((p) => p.name + " · " + p.points + " pts · " + p.combo + "×")
+    .join("\n");
+  publish({
+    clock: {
+      pos: audio.currentTime,
+      rate: audio.playbackRate,
+      delay,
+      playing: !audio.paused && !audio.ended && audio.readyState >= 3,
+      recording: !!recorders,
+      board: scores || board,
+    },
+  });
+}
+for (const event of ["playing", "pause", "seeked", "ended", "ratechange", "waiting"])
+  audio.addEventListener(event, publishClock);
+setInterval(publishClock, 500);
+function updateMode(value) {
+  voiceMode = value;
+  for (const input of remote.values()) input.monitor.gain.value = value === "together" ? 0.75 : 0;
+  const badge = $("#roomBadge");
+  badge.hidden = !sending;
+  badge.textContent =
+    (value === "blind" ? "Blind" : "Together") + (hostCapture ? " · Mic on" : " · Hosting");
+  for (const el of document.querySelectorAll("[data-mode]"))
+    el.setAttribute("aria-pressed", String(el.dataset.mode === voiceMode));
+}
+function stopHostMic() {
+  if (hostCapture) {
+    hostCapture.source.disconnect();
+    hostCapture.node.disconnect();
+    hostCapture = null;
+  }
+  release();
+  updateMode(voiceMode);
+}
+async function startHostMic() {
+  await localMic();
+  if (!sending) {
+    release();
+    return;
+  }
+  const source = ctx.createMediaStreamSource(mic.stream);
+  const node = ctx.createScriptProcessor(4096, 1, 1);
+  const data = new Int16Array(1024);
+  let cursor = 0,
+    phase = 0;
+  node.onaudioprocess = (e) => {
+    if (!sending || voiceMode !== "together" || live?.readyState !== 1) {
+      cursor = 0;
+      return;
+    }
+    const samples = e.inputBuffer.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) {
+      phase += 16000;
+      if (phase < ctx.sampleRate) continue;
+      phase -= ctx.sampleRate;
+      data[cursor++] = Math.max(-1, Math.min(1, samples[i])) * 32767;
+      if (cursor === data.length) {
+        if (live.bufferedAmount < 32768) live.send(data);
+        cursor = 0;
+      }
+    }
+  };
+  source.connect(node);
+  node.connect(ctx.destination);
+  hostCapture = { node, source };
+  updateMode(voiceMode);
+}
 function connect() {
   if (live && live.readyState < 2) return;
-  live = new WebSocket(new URL("../live", location.href).href.replace(/^http/, "ws"));
-  live.binaryType = "arraybuffer";
-  live.onmessage = ({ data }) => {
-    if (!ctx || ctx.state !== "running" || data.byteLength !== 2050) return;
+  const ws = new WebSocket(new URL("../live?song=" + songId, location.href).href.replace(/^http/, "ws"));
+  live = ws;
+  ws.binaryType = "arraybuffer";
+  ws.onopen = () => {
+    sending = true;
+    publishChart();
+    publishClock();
+    updateMode(voiceMode);
+  };
+  ws.onclose = (e) => {
+    if (live !== ws) return;
+    sending = false;
+    stopHostMic();
+    for (const input of remote.values()) {
+      input.monitor.disconnect();
+      input.bus.disconnect();
+    }
+    remote.clear();
+    if (e.code === 4001) notify("Another player is hosting the room.");
+    if (e.code === 1006 && roomState?.room)
+      setTimeout(async () => {
+        try {
+          if ((await control("list")).room) connect();
+        } catch {
+          notify("Host disconnected. Reopen the library.");
+        }
+      }, 1200);
+  };
+  ws.onmessage = ({ data }) => {
+    if (typeof data === "string") {
+      const d = JSON.parse(data);
+      if (d.mode) updateMode(d.mode);
+      return;
+    }
+    if (!ctx || ctx.state !== "running" || data.byteLength !== 2058) return;
     const slot = new Uint8Array(data)[0];
     if (!remote.has(slot)) {
-      const bus = ctx.createGain();
-      remote.set(slot, { bus, meter: inputNode(bus), time: 0 });
+      const bus = ctx.createGain(),
+        monitor = ctx.createGain();
+      monitor.gain.value = voiceMode === "together" ? 0.75 : 0;
+      bus.connect(monitor).connect(ctx.destination);
+      remote.set(slot, { bus, monitor, meter: inputNode(bus), time: 0 });
     }
     const input = remote.get(slot);
     input.last = performance.now();
+    const position = new DataView(data).getFloat64(2, true);
+    const samples = Float32Array.from(new Int16Array(data, 10), (s) => s / 32768);
+    if (
+      challenge?.phones &&
+      slot !== hostSeat &&
+      !audio.paused &&
+      Number.isFinite(position) &&
+      position >= 0 &&
+      Math.abs(position - audio.currentTime) < 2
+    ) {
+      scoreSample(slot, position, () => frequency(samples, 16000));
+    }
     const buf = ctx.createBuffer(1, 1024, 16000);
-    buf.copyToChannel(
-      Float32Array.from(new Int16Array(data, 2), (s) => s / 32768),
-      0,
-    );
+    buf.copyToChannel(samples, 0);
     const packet = ctx.createBufferSource();
     packet.buffer = buf;
     packet.connect(input.bus);
-    if (input.time > ctx.currentTime + 0.4) return;
-    input.time = Math.max(ctx.currentTime + 0.015, input.time);
+    if (input.time > ctx.currentTime + 0.35) return;
+    input.time = Math.max(ctx.currentTime + 0.018, input.time);
     packet.start(input.time);
     input.time += buf.duration;
   };
+}
+function partyTools(state) {
+  const info = element(
+    "p",
+    content,
+    "Blind · Only the backing plays. Together · Hear the other singers live. In both modes the host receives mic audio for scoring and can record it. Wear headphones.",
+  );
+  const modes = element("nav", content);
+  for (const [value, title] of [
+    ["blind", "Blind"],
+    ["together", "Together"],
+  ]) {
+    const toggle = button(modes, title, () => publish({ mode: value }));
+    toggle.dataset.mode = value;
+  }
+  updateMode(state.room.mode);
+  const host = button(content, hostCapture ? "Stop host mic" : "Join with computer mic", async () => {
+    if (challenge) {
+      info.textContent = "Finish the round before changing singers.";
+      return;
+    }
+    host.disabled = true;
+    try {
+      if (hostCapture) {
+        stopHostMic();
+        hostSeat = -1;
+      } else await startHostMic();
+      host.textContent = hostCapture ? "Stop host mic" : "Join with computer mic";
+      info.textContent = "Choose Use joined singers to update the parts before playing.";
+    } catch (e) {
+      info.textContent = e.message;
+    } finally {
+      host.disabled = false;
+    }
+  });
+  button(content, "Copy invite", async (e) => {
+    try {
+      await navigator.clipboard.writeText(state.room.url);
+      e.target.textContent = "Copied";
+    } catch {
+      info.textContent = state.room.url;
+    }
+  });
 }
 async function party() {
   try {
@@ -600,11 +812,12 @@ async function party() {
       element(
         "p",
         content,
-        "Local room · Song requests on your Wi-Fi. Use the computer microphone unless you supply a trusted certificate.",
+        "Only share songs you have permission to share. Both room types share the current instrumental, lyrics and library titles. Local room · Song requests on your Wi-Fi. Use the computer microphone unless you supply a trusted certificate.",
       );
       button(content, "Start room", async () => {
         try {
           await control("party");
+          connect();
           party();
         } catch (e) {
           element("p", content, e.message);
@@ -613,13 +826,14 @@ async function party() {
       element(
         "p",
         content,
-        "Phone mics · Create a temporary HTTPS link with Cloudflare Quick Tunnel. Anyone with this QR can see song titles and join. Guest names, requests and live mic audio pass through Cloudflare. Stop the room to disconnect.",
+        "Phone mics · Create a temporary HTTPS link with Cloudflare Quick Tunnel. Anyone with this QR can see song titles and join. Instrumental, lyrics, guest names, requests and live mic audio pass through Cloudflare. Stop the room to disconnect.",
       );
-      const online = button(content, "Enable phone mics online", async () => {
+      const online = button(content, "Start online room", async () => {
         content.querySelectorAll("button").forEach((b) => (b.disabled = true));
         online.textContent = "Connecting… First use downloads cloudflared";
         try {
           await control("online");
+          connect();
           await party();
         } catch (e) {
           content.querySelectorAll("button").forEach((b) => (b.disabled = false));
@@ -629,7 +843,23 @@ async function party() {
       });
       return;
     }
-    connect();
+    if (!sending && live?.readyState !== 0) {
+      element(
+        "p",
+        content,
+        "Sharing makes this instrumental and its lyrics available to everyone in the room.",
+      );
+      button(content, "Share this song", () => {
+        connect();
+        live.addEventListener("open", party, { once: true });
+      });
+      button(content, "Stop room", async () => {
+        await control("stop");
+        panel.close();
+      });
+      return;
+    }
+    partyTools(state);
     element(
       "small",
       content,
@@ -663,7 +893,11 @@ async function party() {
         }
         updateLink(snapshot.room);
         guests.textContent =
-          snapshot.guests.map((g) => g.name + " · Mic " + (g.slot + 1)).join(" / ") +
+          snapshot.guests
+            .map(
+              (g) => g.name + (g.ready ? " · Ready" : " · Loading") + (g.mic ? " · Mic on" : " · Mic off"),
+            )
+            .join(" / ") +
           " · " +
           snapshot.queue.length +
           " queued";
@@ -684,7 +918,16 @@ async function party() {
         element("p", content, "A guest has disconnected. Rejoin missing slots before starting a round.");
         return;
       }
-      count = guests.length;
+      if (guests.length === 6 && hostCapture) {
+        element("p", content, "Six places are filled. Stop the host mic or ask one guest to leave.");
+        return;
+      }
+      count = guests.length + (hostCapture ? 1 : 0);
+      hostSeat = hostCapture ? guests.length : -1;
+      if (hostCapture) {
+        names[hostSeat] = "Host";
+        colors[hostSeat] = palette[hostSeat];
+      }
 
       for (const g of guests) {
         names[g.slot] = g.name;
@@ -693,12 +936,13 @@ async function party() {
       arrange();
       save();
       applyParts();
+      publishChart();
       panel.close();
     });
     button(content, "Stop room", async () => {
       await control("stop");
       live?.close();
-      remote.clear();
+      hostSeat = -1;
       panel.close();
     });
   } catch (e) {
@@ -706,10 +950,12 @@ async function party() {
   }
 }
 $("#party").onclick = party;
+$("#roomBadge").onclick = party;
+dialog.addEventListener("close", () => queueMicrotask(publishChart));
 if (hosted) {
   control("list")
     .then((state) => {
-      if (state.room) {
+      if (state.room && location.hash === "#play") {
         connect();
       }
     })

@@ -1,0 +1,171 @@
+"""Party integration check with two separate browser contexts and synthetic audio only."""
+
+import argparse
+import asyncio
+import tempfile
+import wave
+from pathlib import Path
+from unittest.mock import patch
+
+import numpy as np
+from playwright.sync_api import sync_playwright
+
+from analysis_audio import profiles
+from karaoke import write_player
+from studio import Studio
+
+
+def play(browser, host_url, guest_url=None):
+    errors = []
+
+    def create():
+        p = browser.new_page(viewport={"width": 420, "height": 870})
+        p.set_default_timeout(12000)
+        p.on("pageerror", lambda e: errors.append(str(e)))
+        return p
+
+    host = create()
+    host.set_viewport_size({"width": 1280, "height": 840})
+    host.goto(host_url)
+    host.wait_for_function("audio.readyState>=2")
+    host.click("#party")
+    if guest_url:
+        host.get_by_text("Share this song", exact=True).click()
+    else:
+        host.get_by_text("Start room", exact=True).click()
+        host.wait_for_selector("#content img")
+        guest_url = host.evaluate("roomState.room.url")
+    host.wait_for_function("sending")
+    print("Host connected")
+    guests = []
+    for i in range(2):
+        p = create()
+        p.goto(guest_url, timeout=30000)
+        p.fill("#name", ["Alex", "Sam"][i])
+        p.click("#join")
+        p.wait_for_function("joined && chart && backing.readyState>=2", timeout=30000)
+        p.click("#mic")
+        p.wait_for_function("stream!==null")
+        guests.append(p)
+    a, b = guests
+    host.wait_for_function("remote.size===2")
+    host.get_by_text("Join with computer mic").click()
+    host.wait_for_function("!!hostCapture")
+    host.get_by_text("Use joined singers", exact=True).click()
+    host.wait_for_function("count===3 && hostSeat===2")
+    print("Three singers ready")
+    host.click("#battle")
+    host.get_by_text("Room singers", exact=True).click()
+    host.wait_for_function("audio.currentTime>1 && challenge?.phones")
+    for p in guests:
+        p.wait_for_function(
+            "!backing.paused && backing.currentTime>.4 && document.querySelector('#board').textContent.includes('Alex')"
+        )
+        assert p.evaluate(
+            "mode==='blind' && !nextPacket.size && monitor.gain.value===0"
+        )
+    assert host.evaluate("[...remote.values()].every(r=>r.monitor.gain.value===0)")
+    print("Blind passed")
+    host.click("#party")
+    host.click('[data-mode="together"]')
+    for i, p in enumerate(guests):
+        p.wait_for_function(
+            "mode==='together' && nextPacket.has(6) && nextPacket.size===2"
+        )
+        assert p.evaluate("!nextPacket.has(slot) && monitor.gain.value>0")
+    assert host.evaluate("[...remote.values()].every(r=>r.monitor.gain.value>0)")
+    print("Together passed, no self echo")
+    host.evaluate("audio.pause();audio.currentTime=14")
+    for p in guests:
+        p.wait_for_function("backing.paused && Math.abs(backing.currentTime-14)<.2")
+    host.click('[data-mode="blind"]')
+    for p in guests:
+        p.wait_for_function("mode==='blind' && monitor.gain.value===0")
+        p.evaluate("nextPacket.clear()")
+    host.evaluate("audio.play()")
+    host.wait_for_timeout(1400)
+    for p in guests:
+        assert p.evaluate("nextPacket.size===0")
+        assert (
+            abs(p.evaluate("backing.currentTime") - host.evaluate("audio.currentTime"))
+            < 0.65
+        )
+    print("Seek, resume and privacy switch passed")
+    a.evaluate("ws.close()")
+    a.wait_for_function("joined && stream===null && slot===0 && !backing.paused")
+    a.click("#mic")
+    host.wait_for_function("performance.now()-remote.get(0).last<400")
+    host.click("#dismiss")
+    host.click("#battle")
+    for p in guests:
+        p.wait_for_function(
+            "document.querySelector('#board').textContent.includes('Results')"
+        )
+        assert p.inner_text("#board") == host.evaluate("board")
+    print("Reconnection and shared standings passed")
+    host.click("#dismiss")
+    host.click("#party")
+    host.get_by_text("Stop room", exact=True).click()
+    host.wait_for_function("!sending")
+    assert not errors, errors
+
+
+def run(root, online=False):
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(
+            channel="msedge",
+            args=[
+                "--use-fake-device-for-media-stream",
+                "--use-fake-ui-for-media-stream",
+                "--autoplay-policy=no-user-gesture-required",
+                "--disable-background-timer-throttling",
+            ],
+        )
+        server = Studio(root)
+        try:
+            samples = 0.02 * np.sin(2 * np.pi * 220 * np.arange(16000 * 65) / 16000)
+            with wave.open(str(root / "instrumental.wav"), "wb") as f:
+                f.setparams((1, 2, 16000, 0, "NONE", "NONE"))
+                f.writeframes((samples * 32767).astype("<i2").tobytes())
+            path = write_player(
+                root,
+                "wav",
+                [[i, i + 0.8, f"Test {i}."] for i in range(65)],
+                profiles(samples, samples),
+            )
+            url = asyncio.run_coroutine_threadsafe(
+                server.register(path), server.loop
+            ).result(5)
+            if online:
+
+                async def prepare():
+                    await server.start_room(online=True)
+                    await server.probe
+                    if not server.room["ready"]:
+                        raise RuntimeError(
+                            "The public guest link did not become reachable."
+                        )
+                    return server.room["url"]
+
+                guest_url = asyncio.run_coroutine_threadsafe(
+                    prepare(), server.loop
+                ).result(1600)
+                play(browser, url, guest_url)
+            else:
+                with patch("studio.private_ip", return_value="127.0.0.1"):
+                    play(browser, url)
+        finally:
+            browser.close()
+            server.close()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--online",
+        action="store_true",
+        help="Expose the temporary test room via Cloudflare using virtual mics and test tones only.",
+    )
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory() as temp:
+        run(Path(temp), online=args.online)

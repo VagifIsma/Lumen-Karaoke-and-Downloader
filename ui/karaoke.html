@@ -84,6 +84,7 @@ button,input,select{font-size:14px}
 #notice:empty,[hidden]{display:none!important}
 h1{font-size:clamp(18px,2.5vw,30px);margin:6px}
 @media(max-height:740px){main{min-height:255px;--step:clamp(72px,12vh,100px)}.phrase{font-size:min(5vw,6vh)}audio{margin:3px auto}button,select{padding:6px 10px}}
+#panel button[aria-pressed=true],#roomBadge{background:#85fad7;color:#071627}
 </style>
 <div id="scene"><video muted playsinline loop hidden></video><img alt="" hidden></div>
 <canvas id="meter"></canvas>
@@ -93,7 +94,7 @@ h1{font-size:clamp(18px,2.5vw,30px);margin:6px}
 <select id="theme" aria-label="Background"><option value="custom" disabled hidden>Custom</option><option value="aurora" selected>Aurora</option><option value="night">Starlight</option><option value="still">Still</option></select>
 <button id="pick">Photo or video</button><input hidden id="file" type="file" accept="image/*,video/*">
 <button id="parts">Solo</button>
-<button id="party">Party</button><button id="libraryBtn">Library</button>
+<button id="roomBadge" hidden></button><button id="party">Party</button><button id="libraryBtn">Library</button>
 </nav>
 </header>
 <h1><!--song--></h1>

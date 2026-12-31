@@ -1,133 +1,525 @@
 <!doctype html>
 <html lang="en">
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
-  <link rel="icon" href="data:," />
-  <title>Lumen Party</title>
+  <meta name="referrer" content="no-referrer" /><link rel="icon" href="data:," /><title>Lumen Party</title>
   <style>
+    * {
+      box-sizing: border-box;
+    }
     body {
-      margin: 8vh auto;
-      width: min(88%, 460px);
-      font: 17px system-ui;
+      margin: auto;
+      padding: 24px 18px 64px;
+      max-width: 740px;
+      font:
+        16px "Segoe UI",
+        system-ui,
+        sans-serif;
+      color: #f3f9ff;
+      background:
+        radial-gradient(ellipse at top left, #16433e, transparent 55%),
+        #090f20 fixed;
+    }
+    header,
+    nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    header {
+      font-weight: bold;
+      color: #82f6da;
+      letter-spacing: 0.15em;
+      font-size: 12px;
+    }
+    #mode {
+      letter-spacing: 0;
+      border: 1px solid #9bc3de59;
+      border-radius: 20px;
+      padding: 7px 14px;
       color: white;
-      background: linear-gradient(150deg, #103338, #080d20 75%) fixed;
     }
     input,
     button,
     select {
-      box-sizing: border-box;
       width: 100%;
-      padding: 14px;
-      margin: 6px 0;
-      border-radius: 15px;
+      padding: 13px 10px;
+      margin: 6px auto;
+      border-radius: 14px;
       border: 1px solid #ffffff38;
-      background: #14243a;
+      background: #16283c;
       color: white;
       font: inherit;
     }
     button {
       background: #85fad7;
       color: #072525;
-      font-weight: bold;
+      font-weight: 700;
+      cursor: pointer;
     }
-    small {
-      color: #c8d7ea;
+    #mic.on {
+      background: #fe95ae;
+      color: #30121a;
     }
+    #mic:disabled,
     button:disabled {
       opacity: 0.55;
     }
+    small,
+    p {
+      line-height: 1.45;
+      color: #bfd1e6;
+    }
+    main {
+      padding: 18px 10px;
+      background: #071422a8;
+      border: 1px solid #a0cde936;
+      border-radius: 22px;
+      margin: 14px 0;
+      text-align: center;
+    }
+    #track {
+      margin: 0;
+      font-size: 17px;
+      overflow-wrap: anywhere;
+    }
+    #phrase {
+      font-size: clamp(24px, 6vw, 40px);
+      font-weight: 760;
+      min-height: 2.9em;
+      overflow-wrap: anywhere;
+    }
+    #phrase span {
+      position: relative;
+      display: inline-block;
+      max-width: 100%;
+    }
+    .active {
+      color: #ffcf76;
+    }
+    .active:before {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: -0.32em;
+      width: 0.22em;
+      height: 0.22em;
+      border-radius: 50%;
+      background: #ffcf76;
+      animation: bounce 0.32s ease-out alternate infinite;
+    }
+    @keyframes bounce {
+      to {
+        transform: translateY(-0.23em);
+      }
+    }
+    #next {
+      min-height: 2.6em;
+      font-size: 19px;
+      opacity: 0.82;
+      overflow-wrap: anywhere;
+    }
+    #role {
+      font-weight: 700;
+      margin: 20px auto;
+    }
+    #board {
+      text-align: left;
+      font-size: 14px;
+      white-space: pre-line;
+      line-height: 1.7;
+    }
+    #note {
+      font-size: 14px;
+      color: #ffdc89;
+    }
+    progress {
+      width: 92%;
+      accent-color: #89fad8;
+      height: 7px;
+    }
+    details {
+      margin: 15px auto;
+    }
+    summary {
+      cursor: pointer;
+    }
+    [hidden] {
+      display: none !important;
+    }
   </style>
-  <small>LUMEN / PARTY</small>
-  <h1>Take the mic</h1>
-  <input id="name" placeholder="Your name" maxlength="18" /><select id="color">
-    <option>Mint</option>
-    <option>Rose</option>
-    <option>Blue</option>
-    <option>Gold</option>
-    <option>Violet</option>
-    <option>Lime</option>
-  </select>
-  <button id="join" disabled>Join room</button>
-  <div id="tools" hidden>
-    <p id="slot"></p>
-    <small
-      >Online rooms relay mic audio through Cloudflare. Live audio goes to the host for scoring and may be
-      recorded. Keep this screen open.</small
-    >
-    <button id="mic">Start mic</button>
-    <h3>Request a song</h3>
-    <select id="songs"></select
-    ><button id="add">Add to queue</button>
+  <header>LUMEN / PARTY <span id="mode">Connecting</span></header>
+  <p id="note" role="status">Finding your room…</p>
+  <div id="lobby">
+    <h1>Join the stage</h1>
+    <nav>
+      <input id="name" placeholder="Your name" maxlength="18" aria-label="Your name" /><select
+        id="color"
+        aria-label="Your color"
+      >
+        <option>Mint</option>
+        <option>Rose</option>
+        <option>Blue</option>
+        <option>Gold</option>
+        <option>Violet</option>
+        <option>Lime</option>
+      </select>
+    </nav>
+    <button id="join" disabled>Join room</button>
   </div>
-  <p id="note" role="status"></p>
+  <div id="tools" hidden>
+    <main>
+      <h2 id="track">Waiting for your host</h2>
+      <div id="role"></div>
+      <div id="phrase"></div>
+      <div id="next"></div>
+      <progress id="progress" value="0" max="1"></progress>
+      <p id="playback">Waiting for a song</p>
+      <button id="unlock" hidden>Tap to hear the song</button>
+      <div id="board"></div>
+    </main>
+    <small id="slot"></small>
+    <button id="mic">Start mic</button>
+    <small id="privacy"
+      >The host can record your mic in both modes. Together shares it with other singers. Blind mutes live
+      voices for everyone. Online rooms relay audio through Cloudflare. Use headphones.</small
+    >
+    <p id="recording"></p>
+    <label>Other singers <input type="range" min="0" max="100" value="75" id="volume" /></label>
+    <details>
+      <summary>Request a song</summary>
+      <select id="songs" aria-label="Songs"></select
+      ><button id="add">Add to queue</button>
+    </details>
+    <button id="leave">Leave room</button>
+  </div>
+  <audio id="backing" playsinline preload="auto"></audio>
   <script>
-    const $ = (s) => document.querySelector(s);
-    const ws = new WebSocket(location.href.replace(/^http/, "ws") + "voice");
-    let ctx, stream;
-    ws.onmessage = (e) => {
-      const d = JSON.parse(e.data);
-      if (d.songs) {
-        $("#join").disabled = false;
-        $("#color").selectedIndex = d.slot;
-        $("#slot").textContent = "Microphone " + (d.slot + 1);
-        for (const [id, title] of Object.entries(d.songs)) $("#songs").add(new Option(title, id));
+    const $ = (s) => document.querySelector(s),
+      backing = $("#backing");
+    let ws,
+      ctx,
+      stream,
+      capture,
+      monitor,
+      joined = false,
+      profile = null,
+      seat = "",
+      slot = -1,
+      stopped = false,
+      tries = 0;
+    let chart,
+      clock,
+      offset = 0,
+      best = Infinity,
+      lastPing = 0,
+      mode = "blind",
+      cursor = -1,
+      needsTap = false;
+    const nextPacket = new Map();
+    function send(data) {
+      if (ws?.readyState === 1) ws.send(JSON.stringify(data));
+    }
+    function note(value) {
+      $("#note").textContent = value;
+    }
+    function setMode(value) {
+      mode = value;
+      $("#mode").textContent = mode === "blind" ? "Blind · voices off" : "Together · live";
+      $("#volume").disabled = mode === "blind";
+      if (monitor) monitor.gain.value = mode === "blind" ? 0 : Number($("#volume").value) / 100;
+    }
+    $("#volume").oninput = () => setMode(mode);
+    async function unlock() {
+      if (!ctx) {
+        ctx = new AudioContext({ sampleRate: 16000 });
+        monitor = ctx.createGain();
+        monitor.connect(ctx.destination);
+        setMode(mode);
       }
-      if (d.joined) {
-        $("#tools").hidden = false;
-        $("#join").textContent = "Update profile";
-        if (!navigator.mediaDevices?.getUserMedia) {
-          $("#mic").disabled = true;
-          $("#mic").textContent = "Mic requires trusted HTTPS";
+      await ctx.resume();
+    }
+    function ping() {
+      lastPing = performance.now() / 1000;
+      send({ ping: lastPing });
+    }
+    function connect() {
+      if (stopped) return;
+      const url = new URL("voice", location.href);
+      url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+      try {
+        seat ||= sessionStorage.getItem("lumen-seat-" + location.pathname);
+      } catch {}
+      if (seat) url.searchParams.set("seat", seat);
+      ws = new WebSocket(url);
+      ws.binaryType = "arraybuffer";
+      ws.onopen = () => {
+        best = Infinity;
+        ping();
+      };
+      ws.onmessage = ({ data }) => {
+        if (typeof data !== "string") {
+          listen(data);
+          return;
         }
+        const d = JSON.parse(data);
+        if (d.pong !== undefined) {
+          const now = performance.now() / 1000,
+            rtt = now - d.pong;
+          if (rtt < best) {
+            offset = d.stamp - (d.pong + now) / 2;
+            best = rtt;
+          }
+          return;
+        }
+        if (d.mode) setMode(d.mode);
+        if (d.songs) {
+          slot = d.slot;
+          seat = d.seat;
+          try {
+            sessionStorage.setItem("lumen-seat-" + location.pathname, seat);
+          } catch {}
+          tries = 0;
+          $("#join").disabled = false;
+          $("#color").selectedIndex = profile?.color ?? slot;
+          $("#slot").textContent = "Singer " + (slot + 1);
+          $("#songs").replaceChildren();
+          for (const [id, title] of Object.entries(d.songs)) $("#songs").add(new Option(title, id));
+          if (profile) send(profile);
+          else note("Connected · choose a name and color");
+        }
+        if (d.joined) {
+          joined = true;
+          $("#tools").hidden = false;
+          $("#lobby").hidden = true;
+          note("Connected · " + profile.name);
+          if (!navigator.mediaDevices?.getUserMedia) {
+            $("#mic").disabled = true;
+            $("#mic").textContent = "Use an HTTPS room for the microphone";
+          }
+          send({ mic: !!stream, ready: backing.readyState >= 2 });
+        }
+        if (d.chart) {
+          const changed = chart?.song !== d.song;
+          chart = { ...d.chart, song: d.song };
+          cursor = -1;
+          $("#track").textContent = chart.title;
+          if (changed) {
+            clock = null;
+            backing.pause();
+            backing.src = "track/" + encodeURIComponent(d.song);
+            backing.load();
+            send({ ready: false });
+          }
+          draw();
+        }
+        if (d.clock) {
+          clock = { ...d.clock, stamp: d.stamp, received: performance.now() / 1000 };
+          $("#board").textContent = clock.board || "";
+          $("#recording").textContent = clock.recording ? "● Host recording" : "";
+          sync();
+        }
+        if (d.offline) {
+          backing.pause();
+          clock = null;
+          note("Host is switching songs or disconnected.");
+          stopMic();
+        }
+        if (d.queued) note("Added to queue");
+      };
+      ws.onclose = (e) => {
+        joined = false;
+        backing.pause();
+        clock = null;
+        stopMic();
+        $("#join").disabled = true;
+        if (stopped) return;
+        if (e.code === 4000 || tries >= 10) {
+          note("Room closed or full. Ask for a fresh link.");
+          return;
+        }
+        note("Reconnecting… Tap Start mic after reconnecting.");
+        setTimeout(connect, Math.min(4000, 500 * 2 ** tries++));
+      };
+    }
+    function listen(data) {
+      if (!ctx || mode !== "together" || data.byteLength !== 2050) return;
+      const from = new Uint8Array(data)[0];
+      if (from === slot) return;
+      const time = Math.max(ctx.currentTime + 0.025, nextPacket.get(from) || 0);
+      if (time > ctx.currentTime + 0.3) return;
+      const buffer = ctx.createBuffer(1, 1024, 16000);
+      buffer.copyToChannel(
+        Float32Array.from(new Int16Array(data, 2), (s) => s / 32768),
+        0,
+      );
+      const packet = ctx.createBufferSource();
+      packet.buffer = buffer;
+      packet.connect(monitor);
+      packet.start(time);
+      nextPacket.set(from, time + buffer.duration);
+    }
+    function sync() {
+      if (!clock || !chart || !joined || backing.readyState < 1) return;
+      const age =
+        best === Infinity
+          ? performance.now() / 1000 - clock.received
+          : performance.now() / 1000 + offset - clock.stamp;
+      const target = clock.pos + (clock.playing ? Math.max(0, age) * clock.rate : 0);
+      const delta = target - backing.currentTime;
+      if (Math.abs(delta) > (clock.playing ? 0.26 : 0.05) && !backing.seeking)
+        backing.currentTime = Math.max(0, Math.min(target, backing.duration));
+      backing.playbackRate =
+        clock.rate * (Math.abs(delta) > 0.045 && Math.abs(delta) < 0.26 ? 1 + Math.sign(delta) * 0.035 : 1);
+      if (!clock.playing) backing.pause();
+      else if (backing.paused && !needsTap && !backing.ended)
+        backing.play().catch((e) => {
+          if (e.name !== "AbortError") {
+            needsTap = true;
+            $("#unlock").hidden = false;
+          }
+        });
+      draw();
+    }
+    function draw() {
+      if (!chart) return;
+      const t = backing.currentTime - (clock?.delay || 0),
+        rows = chart.rows;
+      let n = 0;
+      while (
+        n + 1 < rows.length &&
+        t >=
+          Math.min(
+            rows[n + 1].words[0].start,
+            Math.max(rows[n].words.at(-1).end, rows[n + 1].words[0].start - 1.5),
+          )
+      )
+        n++;
+      const line = rows[n],
+        next = rows[n + 1];
+      if (cursor !== n) {
+        cursor = n;
+        $("#phrase").replaceChildren();
+        for (const w of line.words) {
+          const span = document.createElement("span");
+          span.textContent = w.text;
+          $("#phrase").append(span, " ");
+        }
+        $("#next").textContent = next ? next.name + " · " + next.words.map((w) => w.text).join(" ") : "";
+        $("#next").style.color = next?.color || "";
+        $("#role").style.color = line.color;
+        $("#role").textContent = line.name + (line.who === slot || line.who === -1 ? " · Your turn" : "");
       }
-      if (d.queued) $("#note").textContent = "Added to queue";
+      line.words.forEach((w, i) => {
+        const span = $("#phrase").children[i];
+        span.className = t >= w.start && t < w.end ? "active" : "";
+        span.style.color = t >= w.end ? line.color : "";
+      });
+      $("#progress").value = backing.currentTime / (backing.duration || 1);
+      const upcoming = rows.slice(n + 1).find((r) => r.who !== line.who);
+      const left = upcoming?.words[0].start - t;
+      $("#playback").textContent =
+        backing.readyState < 2
+          ? "Buffering…"
+          : clock?.playing
+            ? left > 0 && left <= 3
+              ? upcoming.name + " in " + Math.ceil(left)
+              : "Playing · " + Math.floor(backing.currentTime) + " s"
+            : "Waiting for host";
+    }
+    backing.oncanplay = () => {
+      send({ ready: true });
+      sync();
     };
-    $("#join").onclick = () =>
-      ws.send(JSON.stringify({ name: $("#name").value.trim(), color: $("#color").selectedIndex }));
-    $("#add").onclick = () => ws.send(JSON.stringify({ add: $("#songs").value }));
-    function stop() {
+    backing.onwaiting = () => send({ ready: false });
+    backing.onerror = () => note("Backing unavailable. Reconnect to the room.");
+    $("#unlock").onclick = async () => {
+      await unlock();
+      needsTap = false;
+      $("#unlock").hidden = true;
+      sync();
+    };
+    $("#join").onclick = () => {
+      unlock().catch(() => note("Tap to enable audio"));
+      profile = {
+        name: $("#name").value.trim() || "Singer " + (slot + 1),
+        color: $("#color").selectedIndex,
+      };
+      send(profile);
+    };
+    $("#add").onclick = () => send({ add: $("#songs").value });
+    function stopMic() {
+      capture?.disconnect();
+      capture = null;
       stream?.getTracks().forEach((t) => t.stop());
       stream = null;
-      ctx?.close();
-      ctx = null;
       $("#mic").textContent = "Start mic";
+      $("#mic").classList.remove("on");
+      send({ mic: false });
     }
     $("#mic").onclick = async () => {
-      if (ctx) {
-        stop();
+      if (stream) {
+        stopMic();
         return;
       }
+      $("#mic").disabled = true;
       try {
-        ctx = new AudioContext({ sampleRate: 16000 });
-        await ctx.resume();
-        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        if (!ctx) {
-          stop();
+        await unlock();
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, autoGainControl: false },
+        });
+        if (!joined) {
+          stopMic();
           return;
         }
         const src = ctx.createMediaStreamSource(stream);
-        const processor = ctx.createScriptProcessor(1024, 1, 1);
-        processor.onaudioprocess = (e) => {
-          const samples = e.inputBuffer.getChannelData(0);
-          if (ws.readyState === 1 && ws.bufferedAmount < 8192)
-            ws.send(Int16Array.from(samples, (x) => Math.max(-1, Math.min(1, x)) * 32767));
+        capture = ctx.createScriptProcessor(1024, 1, 1);
+        capture.onaudioprocess = (e) => {
+          if (ws.readyState !== 1 || ws.bufferedAmount > 8192 || !joined) return;
+          const packet = new ArrayBuffer(2056);
+          new DataView(packet).setFloat64(0, backing.paused ? -1 : backing.currentTime - 0.032, true);
+          new Int16Array(packet, 8).set(
+            Int16Array.from(e.inputBuffer.getChannelData(0), (x) => Math.max(-1, Math.min(1, x)) * 32767),
+          );
+          ws.send(packet);
         };
-        src.connect(processor);
-        processor.connect(ctx.destination);
+        src.connect(capture);
+        capture.connect(ctx.destination);
         $("#mic").textContent = "● Live · Stop mic";
+        $("#mic").classList.add("on");
+        send({ mic: true });
       } catch (e) {
-        stop();
-        $("#note").textContent = e.message;
+        stopMic();
+        note(e.message);
+      } finally {
+        $("#mic").disabled = false;
       }
     };
-    ws.onclose = () => {
-      stop();
+    function leave() {
+      stopped = true;
+      joined = false;
+      stopMic();
+      backing.pause();
+      ws?.close(4002);
+      ctx?.close();
       $("#tools").hidden = true;
-      $("#join").disabled = true;
-      $("#note").textContent = "Disconnected. Scan the current QR to reconnect.";
-    };
-    window.onpagehide = () => {
-      stop();
-      ws.close();
-    };
+      note("You left the room. Reload to rejoin.");
+    }
+    $("#leave").onclick = leave;
+    window.addEventListener("pagehide", () => {
+      stopped = true;
+      stopMic();
+      ws?.close();
+    });
+    window.addEventListener("pageshow", (e) => {
+      if (e.persisted) location.reload();
+    });
+    setInterval(() => {
+      if (joined) {
+        draw();
+        if (performance.now() / 1000 - lastPing > 4) ping();
+      }
+    }, 45);
+    connect();
   </script>
 </html>
