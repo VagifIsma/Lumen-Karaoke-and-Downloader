@@ -61,6 +61,9 @@ $("#editLyrics").onclick = () => {
   preview.ontimeupdate = () => {
     if (preview.currentTime >= previewEnd) preview.pause();
   };
+  const review = [];
+  if (["turbo","small","base"].includes(features.recognizer))
+    element("small", content, "Whisper · " + features.recognizer);
   const fields = lines.map((line, i) => {
     const row = element("div", content);
     row.className = "correction";
@@ -76,10 +79,24 @@ $("#editLyrics").onclick = () => {
     field.translate = false;
     field.maxLength = 400;
     field.value = lyric(i);
+    if (!corrections[i] && Array.isArray(features.uncertain) &&
+        features.uncertain.some(t => t >= line[0].start && t < line.at(-1).end)) {
+      row.classList.add("review");
+      review.push(field);
+    }
     return field;
   });
   const actions = element("div", content);
   actions.className = "editBar";
+  if (review.length) {
+    element("small", actions, "Yellow lines may contain errors. Listen before correcting.");
+    let cursor = 0;
+    button(actions, "Next uncertain line", () => {
+      const field = review[cursor++ % review.length];
+      field.focus();
+      field.scrollIntoView({block: "center"});
+    });
+  }
   const status = element("small", actions);
   const save = button(actions, "Save lyrics", async () => {
     const changes = {};

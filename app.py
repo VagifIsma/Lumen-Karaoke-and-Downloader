@@ -195,7 +195,7 @@ class Api:
             self._studio.close()
         self._session.cleanup()
 
-    def sing_along(self, language=None, lyrics_language="auto", keep=True) -> dict:
+    def sing_along(self, language=None, lyrics_language="auto", keep=True, accurate=False) -> dict:
         result = self.converter.get_progress()
         if result["status"] != "done" or not result.get("karaoke_format"):
             return {"ok": False, "error": "Finish a karaoke split first."}
@@ -212,7 +212,7 @@ class Api:
                 destination = self._data / "Library" if keep else Path(self._session.name)
                 fmt = result["karaoke_format"]
                 self._pending = self._karaoke.build(
-                    self._work, fmt, lyrics_language, destination, result["track_title"]
+                    self._work, fmt, lyrics_language, destination, result["track_title"], accurate
                 )
                 for stem in ("vocals", "instrumental"):
                     (self._work / f"{stem}.{fmt}").unlink(missing_ok=True)

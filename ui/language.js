@@ -152,6 +152,18 @@ Tempo|Темп
 Everyone follows your settings. Effects apply to live voices, mixes and clips. Voices stays clean.|Настройки действуют для всех. Эффекты слышны в эфире, миксе и клипе. Отдельная запись голосов остаётся чистой.
 Background|Фон
 Custom|Свой фон
+Neon sunset|Неоновый закат
+City rain|Ночной дождь
+Eclipse|Затмение
+Spotlights|Прожекторы
+Ocean|Океан
+Embers|Искры
+Retro grid|Ретро-сетка
+Soft lights|Огни города
+Accurate lyrics · Turbo (1.6 GB once)|Точный текст · Turbo (1,6 ГБ один раз)
+Yellow lines may contain errors. Listen before correcting.|В жёлтых строках возможны ошибки. Прослушайте их перед правкой.
+Play next song automatically|Автоматически включать следующую песню
+Next uncertain line|К следующей спорной строке
 Aurora|Сияние
 Starlight|Звёзды
 Still|Статика

@@ -4,8 +4,9 @@ import unittest
 from itertools import pairwise
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
-from karaoke import Karaoke, mark_fades, timed_words, write_player
+from karaoke import Karaoke, mark_fades, recognize, timed_words, write_player
 
 
 class PlayerTest(unittest.TestCase):
@@ -41,7 +42,31 @@ class PlayerTest(unittest.TestCase):
         self.assertTrue(all(a < b for a, b, _ in words))
         self.assertTrue(all(a[1] <= b[0] for a, b in pairwise(words)))
 
+    def test_accurate_recognition_and_offline_fallback(self):
+        import numpy as np
+
+        model = Mock()
+        segment = SimpleNamespace(
+            words=[
+                SimpleNamespace(start=0, end=1, word="clear", probability=0.95),
+                SimpleNamespace(start=1, end=2, word="maybe", probability=0.3),
+            ]
+        )
+        model.transcribe.return_value = ([segment], None)
+        for attempts, selected in [
+            ([model], "turbo"),
+            ([OSError(), OSError(), model], "small"),
+        ]:
+            with patch("faster_whisper.WhisperModel", side_effect=attempts) as load:
+                words, info = recognize(np.ones(1600) * 0.05, "ru", "cpu", True)
+                self.assertEqual(load.call_args_list[0].args[0], "turbo")
+                self.assertEqual(info, {"recognizer": selected, "uncertain": [1]})
+                self.assertEqual(len(words), 2)
+                self.assertEqual(model.transcribe.call_args.kwargs["language"], "ru")
+
     def test_missing_pair(self):
-        with tempfile.TemporaryDirectory() as root:
-            with self.assertRaisesRegex(ValueError, "vocals and instrumental"):
-                Karaoke().build(Path(root), "mp3")
+        with (
+            tempfile.TemporaryDirectory() as root,
+            self.assertRaisesRegex(ValueError, "vocals and instrumental"),
+        ):
+            Karaoke().build(Path(root), "mp3")

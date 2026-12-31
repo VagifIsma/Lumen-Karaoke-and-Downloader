@@ -527,7 +527,8 @@ audio.addEventListener("ended", async () => {
   await stopTake();
   if (challenge) results();
   else if (wasRecording) listTakes();
-  else if (roomState?.queue.length) library();
+  else if (hosted && audio.ended && autoAdvance) await playNext();
+
 });
 // Beat-reactive lights and the upcoming handoff.
 const canvas = $("#meter"),
@@ -641,11 +642,47 @@ async function control(action, fields = {}) {
   if (data.songs) roomState = data;
   return data;
 }
+let advancing = false, autoAdvance = true;
+try { autoAdvance = localStorage.getItem("lumen.autoAdvance") !== "off"; } catch {}
+async function playNext() {
+  if (advancing || recorders || challenge) return;
+  if (takes.some((t) => !t.saved)) return listTakes();
+  advancing = true;
+  try {
+    const { next } = await control("next");
+    if (!next) {
+      advancing = false;
+      if (roomState) roomState.queue = [];
+      return;
+    }
+    if (next === songId) {
+      if (panel.open) panel.close();
+      audio.currentTime = 0;
+      await audio.play().catch(() => notify("Press Play to continue the queue."));
+      advancing = false;
+      return;
+    }
+    location.href = "../" + next + "/#play";
+  } catch (e) {
+    advancing = false;
+    notify(e.message);
+  }
+}
 async function library() {
   try {
     const state = await control("list");
     show("Karaoke library");
     element("small", content, "Open a song or build a queue. Save your takes before switching.");
+    const toggle = element("label", content);
+    const checkbox = element("input", toggle);
+    checkbox.type = "checkbox";
+    checkbox.id = "autoAdvance";
+    checkbox.checked = autoAdvance;
+    element("span", toggle, "Play next song automatically");
+    checkbox.onchange = () => {
+      autoAdvance = checkbox.checked;
+      try { localStorage.setItem("lumen.autoAdvance",autoAdvance ? "on" : "off"); } catch {}
+    };
     const other = Object.keys(state.songs).filter((id) => id !== songId);
     const random = button(content, "Random song", () => {
       if (recorders || challenge) return notify("Finish recording or the round first.");
@@ -663,8 +700,8 @@ async function library() {
           return;
         }
         if (takes.some((t) => !t.saved)) return listTakes();
-        await control("pop");
-        location.href = "../" + state.queue[0] + "/#play";
+        if (challenge) return notify("Finish recording or the round first.");
+        await playNext();
       });
       button(content, "Skip first", async () => {
         await control("pop");
@@ -678,6 +715,7 @@ async function library() {
       element("p", group, title).translate = false;
       button(group, id === songId ? "Current" : "Open", () => {
         if (recorders || challenge) return notify("Finish recording or the round first.");
+        if (takes.some((t) => !t.saved)) return listTakes();
         if (id !== songId) location.href = "../" + id + (sending ? "/#room" : "/");
       });
       button(group, "+ Queue", async () => {

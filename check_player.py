@@ -23,7 +23,10 @@ def check(browser, root, server):
             f.setparams((1, 2, 16000, 0, "NONE", "NONE"))
             f.writeframes((samples * 32767).astype("<i2").tobytes())
     path = write_player(
-        root, "wav", [[0, 1, "First."], [2, 3, "Second."]], profiles(samples, samples)
+        root,
+        "wav",
+        [[0, 1, "First."], [2, 3, "Second."]],
+        profiles(samples, samples) | {"uncertain": [2.0]},
     )
     url = asyncio.run_coroutine_threadsafe(server.register(path), server.loop).result(5)
     errors = []
@@ -72,28 +75,31 @@ def check(browser, root, server):
         }};
         window.lumenLanguage("ru");
         state.audioMode="karaoke";syncLayout();
-        $("keepSong").checked=false;
+        $("keepSong").checked=false; $("accurate").checked=true;
         $("lyricsLanguage").value="en";
         startPoll();
     }""")
     page.wait_for_function(
         "launches.length===1 && document.querySelector('#sing').hidden"
     )
-    assert page.evaluate("launches") == [["ru", "en", False]]
+    assert page.evaluate("launches") == [["ru", "en", False, True]]
     assert page.is_hidden("#openFolderBtn") and page.is_hidden("#folderRow")
     page.goto(url + "?lang=ru")
     page.wait_for_function("audio.readyState>=2 && !!roomState")
     assert page.evaluate("document.documentElement.lang==='ru'")
     page.click("#editLyrics")
-    page.locator(".correction input").first.fill("Fixed text.")
+    assert page.locator(".correction.review").count() == 1
     page.locator(".editBar button").first.click()
+    assert page.evaluate("document.activeElement.closest('.review') !== null")
+    page.locator(".correction input").first.fill("Fixed text.")
+    page.locator(".editBar button").nth(-2).click()
     page.wait_for_function("lyric(0)==='Fixed text.' && !panel.open")
     page.reload()
     page.wait_for_function("lyric(0)==='Fixed text.' && lines[0].length===2")
     assert page.evaluate("lines[0][0].start===0 && lines[0][1].end===1")
     page.click("#editLyrics")
     page.locator(".editBar button").last.click()
-    page.locator(".editBar button").first.click()
+    page.locator(".editBar button").nth(-2).click()
     page.wait_for_function("lyric(0)==='First.' && !panel.open")
     print("Automatic opening, language handoff and persistent lyric corrections passed")
     page.click("#sound")
@@ -227,9 +233,47 @@ def check(browser, root, server):
     url2 = asyncio.run_coroutine_threadsafe(server.register(page2), server.loop).result(
         5
     )
+    assert page.locator("#theme option:enabled").count() == 11
+    for theme in [
+        "sunset",
+        "rain",
+        "orbital",
+        "stage",
+        "waves",
+        "embers",
+        "grid",
+        "bokeh",
+    ]:
+        page.select_option("#theme", theme)
+        assert page.evaluate(
+            "getComputedStyle(scene,'::before').backgroundImage!=='none'"
+        )
     page.click("#libraryBtn")
+    assert page.is_checked("#autoAdvance")
+    page.uncheck("#autoAdvance")
+    page.click("#dismiss")
+    page.evaluate("async()=>{audio.currentTime=audio.duration-.25; await audio.play()}")
+    page.wait_for_function("audio.ended")
+    assert len(server.queue) == 1
+    page.click("#libraryBtn")
+    page.check("#autoAdvance")
     page.get_by_text("Random song", exact=True).click()
     page.wait_for_url(url2 + "#play")
+    page.wait_for_function("!audio.paused && audio.readyState>=2")
+    assert page.evaluate("scene.className==='bokeh'")
+    page.evaluate("audio.currentTime=audio.duration-.25")
+    page.wait_for_url(url + "#play")
+    page.wait_for_function("!audio.paused && audio.currentTime>0")
+    assert not server.queue
+    # A repeat must restart the same page, even if its cached queue was empty.
+    page.evaluate(
+        "async()=>{await control('add',{id:songId});roomState.queue=[];audio.currentTime=audio.duration-.25}"
+    )
+    page.wait_for_function("!audio.paused && audio.currentTime<2")
+    assert not server.queue
+    page.evaluate("audio.currentTime=audio.duration-.25")
+    page.wait_for_function("audio.ended")
+    assert page.url == url + "#play"
     assert not errors, errors
 
 
@@ -243,7 +287,6 @@ if __name__ == "__main__":
                 args=[
                     "--use-fake-device-for-media-stream",
                     "--use-fake-ui-for-media-stream",
-                    "--autoplay-policy=no-user-gesture-required",
                 ],
             )
             check(browser, root, server)

@@ -560,6 +560,7 @@
               <option value="es">Español</option><option value="de">Deutsch</option><option value="fr">Français</option>
               <option value="ja">日本語</option><option value="ko">한국어</option>
             </select></label>
+            <label><input type="checkbox" id="accurate"> Accurate lyrics · Turbo (1.6 GB once)</label>
             <label><input type="checkbox" id="keepSong" checked> Keep in library after closing</label>
           </div>
           <div id="folderRow" class="folder-row">
@@ -907,7 +908,7 @@
       sing.onclick = () => window.pywebview.api.stop_lyrics();
       $("bannerText").textContent = "Recognizing lyrics locally… First run downloads Whisper.";
       try {
-        const result = await window.pywebview.api.sing_along(document.documentElement.lang, $("lyricsLanguage").value, $("keepSong").checked);
+        const result = await window.pywebview.api.sing_along(document.documentElement.lang, $("lyricsLanguage").value, $("keepSong").checked, $("accurate").checked);
         if (result.ok) {
           showBanner("ok", "Karaoke opened.", false);
         } else {
@@ -991,6 +992,9 @@
         const result = await window.pywebview.api.set_gpu(enabled);
         if (result.name) {
           state.gpuEnabled=enabled;
+          try {
+            if (localStorage.getItem("lumen.accurate") === null) $("accurate").checked = enabled;
+          } catch {}
           state.gpuInstalled=true;
           state.deviceName=result.name;
           hideBanner();
@@ -1087,6 +1091,12 @@
       state.gpuAvailable = ready.gpu_available || ready.gpu_installed;
       state.gpuInstalled = ready.gpu_installed;
       state.gpuEnabled = ready.gpu_enabled;
+      $("accurate").checked = !!ready.gpu_enabled;
+      try {
+        const setting = localStorage.getItem("lumen.accurate");
+        if (setting !== null) $("accurate").checked = setting === "true";
+        $("accurate").onchange = () => localStorage.setItem("lumen.accurate", $("accurate").checked);
+      } catch {}
       renderGPU();
       $("folderLabel").textContent = ready.folder;
       setQualityOptions();

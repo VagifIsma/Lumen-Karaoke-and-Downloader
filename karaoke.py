@@ -86,7 +86,7 @@ def timed_words(segments):
     return result
 
 
-def recognize(samples, language, device):
+def recognize(samples, language, device, accurate=False):
     from faster_whisper import WhisperModel
     from huggingface_hub.errors import LocalEntryNotFoundError
 
@@ -95,15 +95,23 @@ def recognize(samples, language, device):
         "compute_type": "float16" if device == "cuda" else "int8",
     }
     errors = (OSError, ValueError, RuntimeError, LocalEntryNotFoundError)
-    try:
-        model = WhisperModel("small", local_files_only=True, **options)
-    except errors:
+    # A failed optional download must not prevent offline use of Small.
+    for name in ["turbo", "small", "base"] if accurate else ["small", "base"]:
         try:
-            model = WhisperModel("small", **options)
+            try:
+                model = WhisperModel(name, local_files_only=True, **options)
+            except errors:
+                if name == "base":
+                    raise
+                model = WhisperModel(name, **options)
+            break
         except errors:
-            if device == "cuda":
+            if name == "base" or (name == "small" and device == "cuda"):
                 raise
-            model = WhisperModel("base", local_files_only=True, **options)
+    # Lift quiet separated vocals without amplifying near-silent tracks excessively.
+    peak = float(abs(samples).max(initial=0))
+    if 0 < peak < 0.8:
+        samples = samples * min(8, 0.8 / peak)
     segments, _ = model.transcribe(
         samples,
         language=None if language == "auto" else language,
@@ -113,12 +121,24 @@ def recognize(samples, language, device):
         beam_size=5,
         temperature=0.0,
         vad_filter=True,
-        vad_parameters={"min_silence_duration_ms": 900},
+        vad_parameters={
+            "min_silence_duration_ms": 1000,
+            "threshold": 0.35,
+            "speech_pad_ms": 500,
+        },
+        hallucination_silence_threshold=2.5,
     )
-    return timed_words(segments)
+    segments = list(segments)
+    uncertain = [
+        w.start
+        for seg in segments
+        for w in (seg.words or [])
+        if w.start is not None and w.probability < 0.55
+    ]
+    return timed_words(segments), {"recognizer": name, "uncertain": uncertain}
 
 
-def transcribe(vocals, language="auto", device="cpu"):
+def transcribe(vocals, language="auto", device="cpu", accurate=False):
     if device == "cuda":
         import accelerator
 
@@ -126,12 +146,14 @@ def transcribe(vocals, language="auto", device="cpu"):
     from faster_whisper.audio import decode_audio
 
     samples = decode_audio(vocals, sampling_rate=16000)
-    words = recognize(samples, language, device)
+    words, details = recognize(samples, language, device, accurate)
     mark_fades(samples, words)
     from analysis_audio import profiles
 
     backing = Path(vocals).with_name("instrumental" + Path(vocals).suffix)
-    return words, profiles(samples, decode_audio(str(backing), sampling_rate=16000))
+    return words, profiles(
+        samples, decode_audio(str(backing), sampling_rate=16000)
+    ) | details
 
 
 def track_file(page, stem):
@@ -216,7 +238,9 @@ class Karaoke:
                 self.cancelled = True
                 self.worker.kill()
 
-    def build(self, folder, fmt, language="auto", destination=None, title=None):
+    def build(
+        self, folder, fmt, language="auto", destination=None, title=None, accurate=False
+    ):
         vocals = folder / f"vocals.{fmt}"
         if not vocals.is_file() or not (folder / f"instrumental.{fmt}").is_file():
             raise ValueError(
@@ -240,6 +264,7 @@ class Karaoke:
                         __file__,
                         str(vocals),
                         language,
+                        "turbo" if accurate else "small",
                         device,
                     ],
                     stdout=subprocess.PIPE,
@@ -278,7 +303,8 @@ if __name__ == "__main__":
             transcribe(
                 sys.argv[1],
                 sys.argv[2] if len(sys.argv) > 2 else "auto",
-                sys.argv[3] if len(sys.argv) > 3 else "cpu",
+                sys.argv[-1] if len(sys.argv) > 3 else "cpu",
+                len(sys.argv) > 4 and sys.argv[3] == "turbo",
             )
         )
     )

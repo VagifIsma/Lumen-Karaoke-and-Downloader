@@ -17,6 +17,41 @@ body{margin:0;min-height:100dvh;background:#08131d;color:#fff;
 #scene.night::before{background:radial-gradient(#fff 1px,transparent 1.6px) 0 0/83px 95px,
  radial-gradient(#b7caff 1px,transparent 2px) 0 0/157px 137px,linear-gradient(130deg,#142b64,#912763);
  animation:stars 14s linear infinite}
+#scene.sunset::before{background:
+ repeating-linear-gradient(transparent 0 10px,#390f4b88 11px 14px),
+ radial-gradient(circle at 74% 32%,#ffda69 0 12vw,transparent 12.1vw),
+ linear-gradient(#421b86,#fd5074 55%,#481b59 56%,#090b30);animation:drift 18s ease-in-out alternate infinite}
+#scene.rain::before{background:
+ repeating-linear-gradient(108deg,transparent 0 37px,#8adfff44 38px,transparent 40px 87px) 0 0/183px 220px,
+ radial-gradient(ellipse at 12% 80%,#2c96ee,transparent 55%),linear-gradient(112deg,#011624,#663a9d);
+ animation:rainfall 2.2s linear infinite}
+#scene.orbital::before{background:radial-gradient(circle at 78% 36%,#080720 0 15vw,#ffe8aa 15.2vw,#fd7237 15.6vw,#79326b 17vw,transparent 25vw),
+ radial-gradient(#dccfff 1px,transparent 1.5px) 0 0/69px 87px,#171334;animation:drift 26s ease-in-out infinite alternate}
+#scene.stage::before{background:
+ conic-gradient(from 139deg at 12% 0%,transparent,#fa55d4 14deg,transparent 30deg),
+ conic-gradient(from 184deg at 89% 0%,transparent,#2adfff 19deg,transparent 38deg),#271345;
+ animation:sweep 7s ease-in-out infinite alternate;transform-origin:50% 0}
+#scene.waves::before{background:
+ repeating-radial-gradient(ellipse at 50% 115%,transparent 0 35px,#97fff96b 37px,transparent 42px 53px),
+ linear-gradient(#0aa3af,#113581 66%,#100c38)}
+#scene.embers::before{background:
+ radial-gradient(circle,#ffe496 1px,#ff8525 2px,transparent 5px) 0 0/93px 127px,
+ radial-gradient(circle,#ffb64a 1px,transparent 3px) 0 0/67px 81px,
+ linear-gradient(#180920,#6c132b 67%,#ff5a13);animation:rise 9s linear infinite}
+#scene.grid::before{background:
+ linear-gradient(90deg,#02e6ff88 1px,transparent 2px) 0 0/70px 70px,
+ linear-gradient(#ee54ff99 1px,transparent 2px) 0 0/70px 70px,
+ linear-gradient(#16154d,#7f2186 45%,#281859);animation:gridMove 5s linear infinite}
+#scene.bokeh::before{background:
+ radial-gradient(circle at 20% 24%,#ffe693cc 0 5%,transparent 6%),
+ radial-gradient(circle at 29% 29%,#ff6397bb 0 9%,transparent 10%),
+ radial-gradient(circle at 77% 68%,#79fce4aa 0 8%,transparent 9%),
+ radial-gradient(circle at 85% 63%,#e5abff99 0 11%,transparent 12%),linear-gradient(133deg,#932453,#173c79);filter:blur(8px)}
+@keyframes drift{from{transform:scale(1.06)}to{transform:scale(1.18) translate(-4%,3%)}}
+@keyframes sweep{from{transform:scale(1.25) skewX(-6deg)}to{transform:scale(1.25) skewX(6deg)}}
+@keyframes rainfall{to{background-position:0 440px,0 0,0 0}}
+@keyframes rise{to{background-position:93px -508px,67px -243px,0 0}}
+@keyframes gridMove{to{background-position:70px 70px,70px 70px,0 0}}
 #scene.still::before{animation:none}
 @keyframes swirl{from{transform:scale(1.35) rotate(-12deg)}to{transform:scale(1.7) rotate(27deg)}}
 @keyframes stars{to{background-position:83px -95px,0 -137px,0 0}}
@@ -101,6 +136,8 @@ h1{font-size:clamp(18px,2.5vw,30px);margin:6px}
 @media(max-height:800px){body:has(#lane:not([hidden])){padding:10px 3vw}body:has(#lane:not([hidden])) main{min-height:205px;--step:72px}}
 #content .correction{display:grid;grid-template-columns:66px 1fr;align-items:center;gap:8px;margin-bottom:6px}
 #content .correction input{border-radius:10px;cursor:text;padding:10px 8px}
+#content .correction.review input{border:1px solid #ffd27c;background:#392e25}
+#content .correction.review button{color:#ffdc97}
 #content .correction button{font-size:12px;padding:7px;margin:0}
 #content .editBar{position:sticky;bottom:0;background:#0c1929;padding:8px;z-index:2}
 </style>
@@ -110,7 +147,7 @@ h1{font-size:clamp(18px,2.5vw,30px);margin:6px}
 <strong>LUMEN / SING ALONG</strong>
 <nav>
 <button id="language">RU</button><button id="sound">Sound &amp; FX</button>
-<select id="theme" aria-label="Background"><option value="custom" disabled hidden>Custom</option><option value="aurora" selected>Aurora</option><option value="night">Starlight</option><option value="still">Still</option></select>
+<select id="theme" aria-label="Background"><option value="custom" disabled hidden>Custom</option><option value="aurora" selected>Aurora</option><option value="night">Starlight</option><option value="sunset">Neon sunset</option><option value="rain">City rain</option><option value="orbital">Eclipse</option><option value="stage">Spotlights</option><option value="waves">Ocean</option><option value="embers">Embers</option><option value="grid">Retro grid</option><option value="bokeh">Soft lights</option><option value="still">Still</option></select>
 <button id="pick">Photo or video</button><input hidden id="file" type="file" accept="image/*,video/*">
 <button id="parts">Solo</button>
 <button id="roomBadge" hidden></button><button id="party">Party</button><button id="libraryBtn">Library</button>
@@ -286,7 +323,17 @@ function clearMedia(){
   url=null;
   $("#pick").textContent="Photo or video";
 }
-$("#theme").onchange=e=>{clearMedia();scene.className=e.target.value};
+const themePicker = $("#theme");
+try {
+  const saved = localStorage.getItem("lumen.theme");
+  if ([...themePicker.options].some(o => !o.disabled && o.value === saved))
+    scene.className = themePicker.value = saved;
+} catch {}
+themePicker.onchange = () => {
+  clearMedia();
+  scene.className = themePicker.value;
+  try { localStorage.setItem("lumen.theme", themePicker.value); } catch {}
+};
 $("#pick").onclick=()=>$("#file").click();
 $("#file").onchange=e=>{
   const file=e.target.files[0];

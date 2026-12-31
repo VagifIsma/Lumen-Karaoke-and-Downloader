@@ -243,6 +243,15 @@ class Studio:
                 await self.stop_room()
             elif action == "add" and data["id"] in self.songs and len(self.queue) < 100:
                 self.queue.append(data["id"])
+            elif action == "next":
+                # Consume exactly one playable entry, including last-second phone requests.
+                while self.queue:
+                    key = self.queue.pop(0)
+                    if key in self.songs:
+                        page = Path(self.songs[key])
+                        if page.is_file() and track_file(page, "instrumental").is_file():
+                            return web.json_response({"next": key})
+                return web.json_response({"next": None})
             elif action == "pop" and self.queue:
                 self.queue.pop(0)
             elif action == "lyrics" and data.get("id") in self.songs:
